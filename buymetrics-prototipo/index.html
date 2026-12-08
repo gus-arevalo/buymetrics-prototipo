@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>BuyMetrics — Protótipo: pedidos por similares da Curva A e monitor de acuracidade</title>
+<meta name="claude:search" content="Protótipo do BuyMetrics para compras de autopeças. Classifica os SKUs em curva ABC, gera o plano de compras de 3 semanas, otimiza os pedidos da Curva A com similares validados tecnicamente e monitora pedidos e a acuracidade do estoque por curva. Usa dados fictícios de exemplo; também funciona como painel de compras, planejamento de reposição e controle de estoque.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<style>
+:root {
+  --bg: #faf7ff; --surface: #ffffff; --surface2: #f4eefb; --text: #2a0b4d; --muted: #6b5b86; --line: #e3d7f3;
+  --brand: #7b2cbf; --brand-ink: #ffffff; --accent: #c99cf5; --good: #2b8a3e; --warn: #9a5b00; --bad: #c92a2a;
+  --serA: #7b2cbf; --serB: #b57edc; --serC: #9a93a8; --warnbg: #fff1cc; --badbg: #fbe3e3; --goodbg: #e3f4e6;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #150626; --surface: #1f0b38; --surface2: #2a1248; --text: #f4eefb; --muted: #b9a8d3; --line: #3b2362;
+    --brand: #b57edc; --brand-ink: #150626; --accent: #7b2cbf; --good: #6fcf83; --warn: #f0b34a; --bad: #ff8c8c;
+    --serA: #c99cf5; --serB: #8f5cc7; --serC: #8d86a0; --warnbg: #3a2b0a; --badbg: #3d1620; --goodbg: #123022;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #150626; --surface: #1f0b38; --surface2: #2a1248; --text: #f4eefb; --muted: #b9a8d3; --line: #3b2362;
+  --brand: #b57edc; --brand-ink: #150626; --accent: #7b2cbf; --good: #6fcf83; --warn: #f0b34a; --bad: #ff8c8c;
+  --serA: #c99cf5; --serB: #8f5cc7; --serC: #8d86a0; --warnbg: #3a2b0a; --badbg: #3d1620; --goodbg: #123022;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; font-size: 15px; line-height: 1.45; }
+header { background: var(--surface2); border-bottom: 1px solid var(--line); padding: 14px 20px 0; }
+.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; max-width: 1180px; margin: 0 auto; }
+.logo { width: 38px; height: 38px; border-radius: 10px; background: var(--brand); color: var(--brand-ink); display: grid; place-items: center; font-weight: 800; font-size: 18px; }
+h1 { font-size: 20px; margin: 0; }
+.sub { color: var(--muted); font-size: 13px; }
+.badge { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--warnbg); color: var(--warn); font-weight: 600; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; max-width: 1180px; margin: 12px auto 0; }
+nav button { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 10px 10px 0 0; cursor: pointer; }
+nav button[aria-selected="true"] { background: var(--bg); color: var(--brand); box-shadow: inset 0 -3px 0 var(--brand); }
+nav button:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+h3 { font-size: 15px; margin: 18px 0 8px; }
+p.lead { color: var(--muted); margin: 2px 0 14px; max-width: 80ch; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 12px 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.kpi .lab { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.kpi .val { font-size: 26px; font-weight: 800; margin-top: 2px; }
+.kpi .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.kpi.good .val { color: var(--good); } .kpi.warn .val { color: var(--warn); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+.params { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+.params label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.params .chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
+input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+input[type=number] { width: 84px; } input[type=date] { width: 150px; } input[type=text] { width: 190px; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--brand); }
+button.btn { font: inherit; font-weight: 600; border: 1px solid var(--brand); background: var(--brand); color: var(--brand-ink); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+button.btn.ghost { background: transparent; color: var(--brand); }
+button.btn.small { padding: 3px 8px; font-size: 12px; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; background: var(--surface2); color: var(--muted); font-size: 12px; padding: 8px 10px; white-space: nowrap; position: sticky; top: 0; }
+td { padding: 7px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+td.desc, th.desc { min-width: 240px; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.tag.A { background: var(--brand); color: var(--brand-ink); } .tag.B { background: var(--serB); color: #fff; } .tag.C { background: var(--serC); color: #fff; }
+.tag.ok { background: var(--goodbg); color: var(--good); } .tag.pend { background: var(--warnbg); color: var(--warn); } .tag.bad { background: var(--badbg); color: var(--bad); }
+.alert { border-left: 4px solid var(--warn); background: var(--warnbg); border-radius: 8px; padding: 8px 12px; margin: 6px 0; font-size: 13px; }
+.alert.bad { border-color: var(--bad); background: var(--badbg); }
+.alert.info { border-color: var(--brand); background: var(--surface2); }
+.two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+svg { width: 100%; height: auto; display: block; }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+footer { max-width: 1180px; margin: 10px auto 30px; padding: 0 20px; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) { main { padding: 12px; } .kpi .val { font-size: 22px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="logo" aria-hidden="true">B</div>
+    <div><h1>BuyMetrics — protótipo</h1><div class="sub">Pedidos otimizados por similares da Curva A · monitor de acuracidade</div></div>
+    <span class="badge" id="fonteBadge">Dados fictícios de exemplo</span>
+  </div>
+  <nav role="tablist" id="nav"></nav>
+</header>
+<main id="view" aria-live="polite"></main>
+<footer>Protótipo acadêmico. Os cálculos rodam no seu navegador; nenhum arquivo é enviado a servidores. Semelhança de descrição não comprova equivalência técnica: só pares com VALIDAÇÃO TÉCNICA entram na economia confirmável.</footer>
+
+<script>
+const DEMO = {"referencia":"2026-11-09","skus":[{"sku":"YEN9001","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9001ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1352.8,"preco":2069.6,"vendas_28d":104,"oem":"OEM1100209|OEM1100226|OEM1100264|OEM1100272","motor":"2.0 16V"},{"sku":"YEN9002","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9002TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1423.89,"preco":2480.37,"vendas_28d":8,"oem":"OEM1100209|OEM1100226|OEM1100264","motor":"2.0 16V"},{"sku":"YEN9003","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9003MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1482.4,"preco":2520.95,"vendas_28d":41,"oem":"OEM1100209|OEM1100226|OEM1100264","motor":"2.0 16V"},{"sku":"YEN9004","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9004TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1533.43,"preco":2314.73,"vendas_28d":27,"oem":"OEM1100209|OEM1100226|OEM1100264|OEM1100298","motor":"2.0 16V"},{"sku":"YEN9005","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9005ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1295.97,"preco":1816.43,"vendas_28d":11,"oem":"OEM1100332|OEM1100360|OEM1100396","motor":"1.9 TD"},{"sku":"YEN9006","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9006TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1441.87,"preco":2307.96,"vendas_28d":15,"oem":"OEM1100332|OEM1100360|OEM1100396","motor":"1.9 TD"},{"sku":"YEN9007","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9007MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1985.42,"preco":3124.89,"vendas_28d":16,"oem":"OEM1100332|OEM1100360|OEM1100396","motor":"1.9 TD"},{"sku":"YEN9008","descricao":"TURBINA - Fornecedor Alfa - cód. 9008FA","categoria":"TURBINA","fornecedor":"Fornecedor Alfa","custo":1370.72,"preco":2137.17,"vendas_28d":9,"oem":"OEM1100426|OEM1100441","motor":"1.8 16V"},{"sku":"YEN9009","descricao":"TURBINA - Fornecedor Épsilon - cód. 9009ON","categoria":"TURBINA","fornecedor":"Fornecedor Épsilon","custo":1295.49,"preco":2006.54,"vendas_28d":12,"oem":"OEM1100426|OEM1100441|OEM1100475","motor":"1.8 16V"},{"sku":"YEN9010","descricao":"TURBINA - Fornecedor Delta - cód. 9010TA","categoria":"TURBINA","fornecedor":"Fornecedor Delta","custo":1209.1,"preco":1679.86,"vendas_28d":48,"oem":"OEM1100426|OEM1100441|OEM1100496","motor":"1.8 16V"},{"sku":"YEN9011","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9011MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1502.5,"preco":2036.81,"vendas_28d":18,"oem":"OEM1100529|OEM1100536","motor":"1.4 8V"},{"sku":"YEN9012","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9012FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1735.72,"preco":2807.34,"vendas_28d":21,"oem":"OEM1100529|OEM1100536","motor":"1.4 8V"},{"sku":"YEN9013","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9013TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1614.11,"preco":2734.75,"vendas_28d":18,"oem":"OEM1100529|OEM1100536|OEM1100576","motor":"1.4 8V"},{"sku":"YEN9014","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9014ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1676.89,"preco":2805.04,"vendas_28d":3,"oem":"OEM1100597|OEM1100605|OEM1100634","motor":"2.5 TDI"},{"sku":"YEN9015","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9015MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1874.33,"preco":3238.9,"vendas_28d":2,"oem":"OEM1100597|OEM1100605|OEM1100634","motor":"2.5 TDI"},{"sku":"YEN9016","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9016TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1447.69,"preco":2347.28,"vendas_28d":18,"oem":"OEM1100666|OEM1100705","motor":"1.0 8V"},{"sku":"YEN9017","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9017ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1248.75,"preco":2104.88,"vendas_28d":33,"oem":"OEM1100666|OEM1100705|OEM1100719","motor":"1.0 8V"},{"sku":"YEN9018","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9018TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1943.14,"preco":2921.07,"vendas_28d":5,"oem":"OEM1100755|OEM1100785","motor":"1.0 8V"},{"sku":"YEN9019","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9019ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":2334.38,"preco":3420.03,"vendas_28d":3,"oem":"OEM1100755","motor":"1.0 8V"},{"sku":"YEN9020","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9020MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1938.31,"preco":2829.03,"vendas_28d":3,"oem":"OEM1100755","motor":"1.0 8V"},{"sku":"YEN9021","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9021FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":2233.16,"preco":3379.22,"vendas_28d":5,"oem":"OEM1100755|OEM1100793","motor":"1.0 8V"},{"sku":"YEN9022","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9022MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1855.03,"preco":3084.2,"vendas_28d":10,"oem":"OEM1100803","motor":"2.0 16V"},{"sku":"YEN9023","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9023TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1922.19,"preco":2737.58,"vendas_28d":67,"oem":"OEM1100803|OEM1100809","motor":"2.0 16V"},{"sku":"YEN9024","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9024ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1568.2,"preco":2280.7,"vendas_28d":13,"oem":"OEM1100803|OEM1100816","motor":"2.0 16V"},{"sku":"YEN9025","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9025TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1935.55,"preco":2624.94,"vendas_28d":8,"oem":"OEM1100803","motor":"2.0 16V"},{"sku":"YEN9026","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9026ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":2689.35,"preco":4369.08,"vendas_28d":129,"oem":"OEM1100848|OEM1100853","motor":"1.6 16V"},{"sku":"YEN9027","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9027TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":2114.75,"preco":3156.32,"vendas_28d":57,"oem":"OEM1100848|OEM1100853","motor":"1.6 16V"},{"sku":"YEN9028","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9028MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":2017.86,"preco":3369.7,"vendas_28d":37,"oem":"OEM1100848|OEM1100853|OEM1100877","motor":"1.6 16V"},{"sku":"YEN9029","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9029TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":2330.31,"preco":3541.86,"vendas_28d":1,"oem":"OEM1100887","motor":"1.0 8V"},{"sku":"YEN9030","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9030MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":2067.57,"preco":2942.95,"vendas_28d":4,"oem":"OEM1100887|OEM1100916","motor":"1.0 8V"},{"sku":"YEN9031","descricao":"VIRABREQUIM - Fornecedor Delta - cód. 9031TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Delta","custo":1963.33,"preco":2680.35,"vendas_28d":14,"oem":"OEM1100920|OEM1100960","motor":"1.4 8V"},{"sku":"YEN9032","descricao":"VIRABREQUIM - Fornecedor Épsilon - cód. 9032ON","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Épsilon","custo":2648.85,"preco":4466.65,"vendas_28d":8,"oem":"OEM1100920","motor":"1.4 8V"},{"sku":"YEN9033","descricao":"VIRABREQUIM - Fornecedor Beta - cód. 9033TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Beta","custo":2581.78,"preco":4442.96,"vendas_28d":36,"oem":"OEM1100920|OEM1100977","motor":"1.4 8V"},{"sku":"YEN9034","descricao":"VIRABREQUIM - Fornecedor Gama - cód. 9034MA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Gama","custo":2866.89,"preco":4821.02,"vendas_28d":6,"oem":"OEM1100920","motor":"1.4 8V"},{"sku":"YEN9035","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9035TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1421.28,"preco":2461.94,"vendas_28d":5,"oem":"OEM1101017|OEM1101039","motor":"2.0 16V"},{"sku":"YEN9036","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9036TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1483.99,"preco":2437.31,"vendas_28d":6,"oem":"OEM1101017|OEM1101039|OEM1101053","motor":"2.0 16V"},{"sku":"YEN9037","descricao":"VIRABREQUIM - Fornecedor Delta - cód. 9037TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Delta","custo":1608.7,"preco":2597.9,"vendas_28d":2,"oem":"OEM1101066|OEM1101101|OEM1101110","motor":"2.0 16V"},{"sku":"YEN9038","descricao":"VIRABREQUIM - Fornecedor Gama - cód. 9038MA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Gama","custo":1515.15,"preco":2051.18,"vendas_28d":4,"oem":"OEM1101066|OEM1101101|OEM1101110|OEM1101137","motor":"2.0 16V"},{"sku":"YEN9039","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9039ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":2067.04,"preco":3322.48,"vendas_28d":3,"oem":"OEM1101150|OEM1101186|OEM1101190|OEM1101200","motor":"1.9 TD"},{"sku":"YEN9040","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9040TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":2082.46,"preco":3018.03,"vendas_28d":3,"oem":"OEM1101150|OEM1101186|OEM1101190|OEM1101216","motor":"1.9 TD"},{"sku":"YEN9041","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9041FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1946.68,"preco":3132.24,"vendas_28d":0,"oem":"OEM1101150|OEM1101186|OEM1101190|OEM1101223","motor":"1.9 TD"},{"sku":"YEN9042","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9042FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1854.7,"preco":2995.05,"vendas_28d":4,"oem":"OEM1101255|OEM1101295","motor":"1.9 TD"},{"sku":"YEN9043","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9043ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1524.93,"preco":2459.44,"vendas_28d":16,"oem":"OEM1101255|OEM1101295","motor":"1.9 TD"},{"sku":"YEN9044","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9044TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1685.36,"preco":2455.66,"vendas_28d":45,"oem":"OEM1101320|OEM1101345|OEM1101374","motor":"1.9 TD"},{"sku":"YEN9045","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9045ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1538.63,"preco":2462.96,"vendas_28d":28,"oem":"OEM1101320|OEM1101345|OEM1101374","motor":"1.9 TD"},{"sku":"YEN9046","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9046TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1669.02,"preco":2620.18,"vendas_28d":25,"oem":"OEM1101320|OEM1101345|OEM1101374|OEM1101406","motor":"1.9 TD"},{"sku":"YEN9047","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9047MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1564.96,"preco":2270.55,"vendas_28d":14,"oem":"OEM1101443|OEM1101479|OEM1101495","motor":"1.8 16V"},{"sku":"YEN9048","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9048FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":2234.97,"preco":3812.13,"vendas_28d":19,"oem":"OEM1101443|OEM1101479|OEM1101495","motor":"1.8 16V"},{"sku":"YEN9049","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9049TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":2132.4,"preco":3157.33,"vendas_28d":172,"oem":"OEM1101443|OEM1101479|OEM1101495|OEM1101505","motor":"1.8 16V"},{"sku":"YEN9050","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9050FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":2143.62,"preco":3471.07,"vendas_28d":5,"oem":"OEM1101543","motor":"1.6 16V"},{"sku":"YEN9051","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9051ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1812.3,"preco":2543.2,"vendas_28d":1,"oem":"OEM1101543","motor":"1.6 16V"},{"sku":"YEN9052","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9052TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1583.88,"preco":2436.5,"vendas_28d":11,"oem":"OEM1101543","motor":"1.6 16V"},{"sku":"YEN9053","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9053TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1602.75,"preco":2701.57,"vendas_28d":2,"oem":"OEM1101543|OEM1101576","motor":"1.6 16V"},{"sku":"YEN9054","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9054TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":2375.04,"preco":3819.5,"vendas_28d":15,"oem":"OEM1101591|OEM1101617","motor":"1.6 16V"},{"sku":"YEN9055","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9055MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":2481.07,"preco":4196.03,"vendas_28d":12,"oem":"OEM1101591|OEM1101617","motor":"1.6 16V"},{"sku":"YEN9056","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9056FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":2488.09,"preco":3532.44,"vendas_28d":41,"oem":"OEM1101591|OEM1101617|OEM1101624","motor":"1.6 16V"},{"sku":"YEN9057","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9057ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":2431.22,"preco":3310.23,"vendas_28d":10,"oem":"OEM1101591|OEM1101617|OEM1101633","motor":"1.6 16V"},{"sku":"YEN9058","descricao":"VIRABREQUIM - Fornecedor Gama - cód. 9058MA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Gama","custo":1488.38,"preco":2370.56,"vendas_28d":36,"oem":"OEM1101667|OEM1101678","motor":"1.4 8V"},{"sku":"YEN9059","descricao":"VIRABREQUIM - Fornecedor Épsilon - cód. 9059ON","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Épsilon","custo":1093.81,"preco":1491.75,"vendas_28d":27,"oem":"OEM1101667|OEM1101678|OEM1101717","motor":"1.4 8V"},{"sku":"YEN9060","descricao":"VIRABREQUIM - Fornecedor Delta - cód. 9060TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Delta","custo":1269.17,"preco":1808.1,"vendas_28d":12,"oem":"OEM1101667|OEM1101678","motor":"1.4 8V"},{"sku":"YEN9061","descricao":"VIRABREQUIM - Fornecedor Beta - cód. 9061TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Beta","custo":1381.55,"preco":1987.19,"vendas_28d":14,"oem":"OEM1101667|OEM1101678","motor":"1.4 8V"},{"sku":"YEN9062","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9062FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1817.46,"preco":2819.44,"vendas_28d":2,"oem":"OEM1101729|OEM1101764|OEM1101783","motor":"1.4 8V"},{"sku":"YEN9063","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9063ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1742.01,"preco":2696.32,"vendas_28d":2,"oem":"OEM1101729|OEM1101764","motor":"1.4 8V"},{"sku":"YEN9064","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9064TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":2155.19,"preco":3222.6,"vendas_28d":1,"oem":"OEM1101729|OEM1101764","motor":"1.4 8V"},{"sku":"YEN9065","descricao":"TURBINA - Fornecedor Alfa - cód. 9065FA","categoria":"TURBINA","fornecedor":"Fornecedor Alfa","custo":1912.22,"preco":2713.15,"vendas_28d":4,"oem":"OEM1101816|OEM1101824|OEM1101840","motor":"2.0 16V"},{"sku":"YEN9066","descricao":"TURBINA - Fornecedor Gama - cód. 9066MA","categoria":"TURBINA","fornecedor":"Fornecedor Gama","custo":2199.16,"preco":3823.01,"vendas_28d":25,"oem":"OEM1101816|OEM1101824|OEM1101840","motor":"2.0 16V"},{"sku":"YEN9067","descricao":"TURBINA - Fornecedor Gama - cód. 9067MA","categoria":"TURBINA","fornecedor":"Fornecedor Gama","custo":883.19,"preco":1270.94,"vendas_28d":19,"oem":"OEM1101843|OEM1101876","motor":"1.6 16V"},{"sku":"YEN9068","descricao":"TURBINA - Fornecedor Épsilon - cód. 9068ON","categoria":"TURBINA","fornecedor":"Fornecedor Épsilon","custo":855.52,"preco":1346.65,"vendas_28d":18,"oem":"OEM1101843|OEM1101876","motor":"1.6 16V"},{"sku":"YEN9069","descricao":"TURBINA - Fornecedor Beta - cód. 9069TA","categoria":"TURBINA","fornecedor":"Fornecedor Beta","custo":1205.15,"preco":2083.18,"vendas_28d":90,"oem":"OEM1101843|OEM1101876","motor":"1.6 16V"},{"sku":"YEN9070","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9070ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":849.86,"preco":1156.35,"vendas_28d":16,"oem":"OEM1101915|OEM1101924","motor":"2.0 16V"},{"sku":"YEN9071","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9071TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":790.64,"preco":1374.38,"vendas_28d":24,"oem":"OEM1101915|OEM1101924","motor":"2.0 16V"},{"sku":"YEN9072","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9072MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1158.68,"preco":1635.24,"vendas_28d":41,"oem":"OEM1101915|OEM1101924","motor":"2.0 16V"},{"sku":"YEN9073","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9073TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":988.4,"preco":1428.61,"vendas_28d":33,"oem":"OEM1101915|OEM1101924","motor":"2.0 16V"},{"sku":"YEN9074","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9074ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1284.6,"preco":2109.44,"vendas_28d":33,"oem":"OEM1101939|OEM1101949","motor":"1.4 8V"},{"sku":"YEN9075","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9075TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1180.39,"preco":2001.3,"vendas_28d":58,"oem":"OEM1101939|OEM1101949|OEM1101985","motor":"1.4 8V"},{"sku":"YEN9076","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9076TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1097.34,"preco":1728.42,"vendas_28d":100,"oem":"OEM1101939|OEM1101949","motor":"1.4 8V"},{"sku":"YEN9077","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9077FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1586.19,"preco":2195.0,"vendas_28d":77,"oem":"OEM1101994|OEM1102007","motor":"1.9 TD"},{"sku":"YEN9078","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9078TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1603.36,"preco":2780.17,"vendas_28d":29,"oem":"OEM1101994","motor":"1.9 TD"},{"sku":"YEN9079","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9079ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1883.34,"preco":3271.29,"vendas_28d":43,"oem":"OEM1101994","motor":"1.9 TD"},{"sku":"YEN9080","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9080ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1438.21,"preco":2250.37,"vendas_28d":32,"oem":"OEM1102026|OEM1102033","motor":"1.0 8V"},{"sku":"YEN9081","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9081TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1832.0,"preco":2929.39,"vendas_28d":23,"oem":"OEM1102026|OEM1102033|OEM1102060","motor":"1.0 8V"},{"sku":"YEN9082","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9082MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1419.78,"preco":1927.46,"vendas_28d":1,"oem":"OEM1102073","motor":"1.8 16V"},{"sku":"YEN9083","descricao":"TURBINA - Fornecedor Beta - cód. 9083TA","categoria":"TURBINA","fornecedor":"Fornecedor Beta","custo":1455.38,"preco":2285.01,"vendas_28d":12,"oem":"OEM1102096","motor":"1.4 8V"},{"sku":"YEN9084","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9084MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1008.19,"preco":1457.03,"vendas_28d":3,"oem":"OEM1102136","motor":"1.0 8V"},{"sku":"YEN9085","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9085ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1784.2,"preco":2941.45,"vendas_28d":7,"oem":"OEM1102175","motor":"1.4 8V"},{"sku":"YEN9086","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9086FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1215.45,"preco":1936.12,"vendas_28d":2,"oem":"OEM1102208","motor":"1.9 TD"},{"sku":"YEN9087","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9087TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":905.17,"preco":1369.6,"vendas_28d":1,"oem":"OEM1102244","motor":"1.6 16V"},{"sku":"YEN9088","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9088TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1395.48,"preco":1951.71,"vendas_28d":9,"oem":"OEM1102247","motor":"1.8 16V"},{"sku":"YEN9089","descricao":"TURBINA - Fornecedor Delta - cód. 9089TA","categoria":"TURBINA","fornecedor":"Fornecedor Delta","custo":1748.59,"preco":2869.73,"vendas_28d":13,"oem":"OEM1102278","motor":"1.9 TD"},{"sku":"YEN9090","descricao":"TURBINA - Fornecedor Delta - cód. 9090TA","categoria":"TURBINA","fornecedor":"Fornecedor Delta","custo":1216.45,"preco":1691.67,"vendas_28d":2,"oem":"OEM1102301","motor":"1.9 TD"},{"sku":"YEN9091","descricao":"VIRABREQUIM - Fornecedor Gama - cód. 9091MA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Gama","custo":2168.86,"preco":3071.87,"vendas_28d":1,"oem":"OEM1102329","motor":"1.4 8V"},{"sku":"YEN9092","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9092ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1412.99,"preco":2211.74,"vendas_28d":13,"oem":"OEM1102367","motor":"1.6 16V"},{"sku":"YEN9093","descricao":"VIRABREQUIM - Fornecedor Delta - cód. 9093TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Delta","custo":1463.85,"preco":2406.53,"vendas_28d":1,"oem":"OEM1102402","motor":"1.6 16V"},{"sku":"YEN9094","descricao":"TURBINA - Fornecedor Épsilon - cód. 9094ON","categoria":"TURBINA","fornecedor":"Fornecedor Épsilon","custo":837.54,"preco":1358.8,"vendas_28d":13,"oem":"OEM1102429","motor":"2.5 TDI"},{"sku":"YEN9095","descricao":"TURBINA - Fornecedor Épsilon - cód. 9095ON","categoria":"TURBINA","fornecedor":"Fornecedor Épsilon","custo":1071.18,"preco":1542.85,"vendas_28d":55,"oem":"OEM1102451","motor":"1.9 TD"},{"sku":"YEN9096","descricao":"VIRABREQUIM - Fornecedor Épsilon - cód. 9096ON","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Épsilon","custo":1528.35,"preco":2522.53,"vendas_28d":4,"oem":"OEM1102486","motor":"1.6 16V"},{"sku":"YEN9097","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9097TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1709.66,"preco":2690.47,"vendas_28d":0,"oem":"OEM1102512","motor":"1.9 TD"},{"sku":"YEN9098","descricao":"VIRABREQUIM - Fornecedor Alfa - cód. 9098FA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Alfa","custo":1260.49,"preco":2013.14,"vendas_28d":6,"oem":"OEM1102528","motor":"1.4 8V"},{"sku":"YEN9099","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9099TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1386.19,"preco":1936.19,"vendas_28d":0,"oem":"OEM1102565","motor":"1.0 8V"},{"sku":"YEN9100","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9100ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":2191.62,"preco":3240.26,"vendas_28d":0,"oem":"OEM1102574","motor":"1.8 16V"},{"sku":"YEN9101","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9101TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1029.41,"preco":1749.66,"vendas_28d":2,"oem":"OEM1102583","motor":"1.9 TD"},{"sku":"YEN9102","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9102FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":1012.57,"preco":1555.82,"vendas_28d":1,"oem":"OEM1102601","motor":"1.4 8V"},{"sku":"YEN9103","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9103TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1449.96,"preco":1993.02,"vendas_28d":7,"oem":"OEM1102608","motor":"1.8 16V"},{"sku":"YEN9104","descricao":"VIRABREQUIM - Fornecedor Delta - cód. 9104TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Delta","custo":1372.11,"preco":2139.93,"vendas_28d":13,"oem":"OEM1102615","motor":"1.6 16V"},{"sku":"YEN9105","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9105TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1683.26,"preco":2801.55,"vendas_28d":11,"oem":"OEM1102637","motor":"1.6 16V"},{"sku":"YEN9106","descricao":"TURBINA - Fornecedor Delta - cód. 9106TA","categoria":"TURBINA","fornecedor":"Fornecedor Delta","custo":1663.81,"preco":2421.98,"vendas_28d":12,"oem":"OEM1102645","motor":"2.0 16V"},{"sku":"YEN9107","descricao":"CABEÇOTE - Fornecedor Beta - cód. 9107TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Beta","custo":1864.13,"preco":2829.05,"vendas_28d":16,"oem":"OEM1102681","motor":"1.4 8V"},{"sku":"YEN9108","descricao":"TURBINA - Fornecedor Gama - cód. 9108MA","categoria":"TURBINA","fornecedor":"Fornecedor Gama","custo":928.72,"preco":1386.7,"vendas_28d":3,"oem":"OEM1102721","motor":"1.8 16V"},{"sku":"YEN9109","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9109ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1220.83,"preco":1813.0,"vendas_28d":26,"oem":"OEM1102736","motor":"2.0 16V"},{"sku":"YEN9110","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9110TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1695.95,"preco":2951.42,"vendas_28d":1,"oem":"OEM1102763","motor":"2.5 TDI"},{"sku":"YEN9111","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9111TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1365.74,"preco":2276.6,"vendas_28d":3,"oem":"OEM1102788","motor":"1.8 16V"},{"sku":"YEN9112","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9112MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":1602.49,"preco":2237.82,"vendas_28d":0,"oem":"OEM1102825","motor":"1.9 TD"},{"sku":"YEN9113","descricao":"CABEÇOTE - Fornecedor Gama - cód. 9113MA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Gama","custo":902.9,"preco":1301.58,"vendas_28d":0,"oem":"OEM1102841","motor":"1.0 8V"},{"sku":"YEN9114","descricao":"VIRABREQUIM - Fornecedor Épsilon - cód. 9114ON","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Épsilon","custo":1909.55,"preco":2987.73,"vendas_28d":18,"oem":"OEM1102850","motor":"2.5 TDI"},{"sku":"YEN9115","descricao":"CABEÇOTE - Fornecedor Delta - cód. 9115TA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Delta","custo":1198.2,"preco":2096.31,"vendas_28d":0,"oem":"OEM1102857","motor":"1.0 8V"},{"sku":"YEN9116","descricao":"TURBINA - Fornecedor Alfa - cód. 9116FA","categoria":"TURBINA","fornecedor":"Fornecedor Alfa","custo":1532.07,"preco":2409.48,"vendas_28d":8,"oem":"OEM1102878","motor":"1.8 16V"},{"sku":"YEN9117","descricao":"VIRABREQUIM - Fornecedor Delta - cód. 9117TA","categoria":"VIRABREQUIM","fornecedor":"Fornecedor Delta","custo":1567.45,"preco":2219.5,"vendas_28d":14,"oem":"OEM1102898","motor":"2.5 TDI"},{"sku":"YEN9118","descricao":"CABEÇOTE - Fornecedor Épsilon - cód. 9118ON","categoria":"CABEÇOTE","fornecedor":"Fornecedor Épsilon","custo":1436.36,"preco":2389.77,"vendas_28d":0,"oem":"OEM1102931","motor":"1.8 16V"},{"sku":"YEN9119","descricao":"TURBINA - Fornecedor Delta - cód. 9119TA","categoria":"TURBINA","fornecedor":"Fornecedor Delta","custo":910.86,"preco":1284.58,"vendas_28d":6,"oem":"OEM1102963","motor":"2.0 16V"},{"sku":"YEN9120","descricao":"CABEÇOTE - Fornecedor Alfa - cód. 9120FA","categoria":"CABEÇOTE","fornecedor":"Fornecedor Alfa","custo":2052.51,"preco":2834.15,"vendas_28d":6,"oem":"OEM1102978","motor":"1.8 16V"}],"contagens":[{"data":"2026-10-05","sku":"YEN9001","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9002","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9003","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-05","sku":"YEN9004","estoque_sistema":17,"estoque_contado":14},{"data":"2026-10-05","sku":"YEN9005","estoque_sistema":17,"estoque_contado":18},{"data":"2026-10-05","sku":"YEN9006","estoque_sistema":7,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9007","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9008","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9009","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-05","sku":"YEN9010","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-05","sku":"YEN9011","estoque_sistema":9,"estoque_contado":12},{"data":"2026-10-05","sku":"YEN9012","estoque_sistema":7,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9013","estoque_sistema":26,"estoque_contado":27},{"data":"2026-10-05","sku":"YEN9014","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9015","estoque_sistema":0,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9016","estoque_sistema":22,"estoque_contado":22},{"data":"2026-10-05","sku":"YEN9017","estoque_sistema":14,"estoque_contado":15},{"data":"2026-10-05","sku":"YEN9018","estoque_sistema":7,"estoque_contado":9},{"data":"2026-10-05","sku":"YEN9019","estoque_sistema":4,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9020","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9021","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9022","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9023","estoque_sistema":-3,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9024","estoque_sistema":6,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9025","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-05","sku":"YEN9026","estoque_sistema":64,"estoque_contado":65},{"data":"2026-10-05","sku":"YEN9027","estoque_sistema":87,"estoque_contado":92},{"data":"2026-10-05","sku":"YEN9028","estoque_sistema":7,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9029","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9030","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9031","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-05","sku":"YEN9032","estoque_sistema":10,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9033","estoque_sistema":30,"estoque_contado":30},{"data":"2026-10-05","sku":"YEN9034","estoque_sistema":5,"estoque_contado":8},{"data":"2026-10-05","sku":"YEN9035","estoque_sistema":3,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9036","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9037","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9038","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9039","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9040","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9041","estoque_sistema":1,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9042","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9043","estoque_sistema":9,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9044","estoque_sistema":68,"estoque_contado":68},{"data":"2026-10-05","sku":"YEN9045","estoque_sistema":3,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9046","estoque_sistema":35,"estoque_contado":38},{"data":"2026-10-05","sku":"YEN9047","estoque_sistema":11,"estoque_contado":10},{"data":"2026-10-05","sku":"YEN9048","estoque_sistema":27,"estoque_contado":26},{"data":"2026-10-05","sku":"YEN9049","estoque_sistema":115,"estoque_contado":115},{"data":"2026-10-05","sku":"YEN9050","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9051","estoque_sistema":3,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9052","estoque_sistema":1,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9053","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9054","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9055","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-05","sku":"YEN9056","estoque_sistema":58,"estoque_contado":58},{"data":"2026-10-05","sku":"YEN9057","estoque_sistema":12,"estoque_contado":10},{"data":"2026-10-05","sku":"YEN9058","estoque_sistema":56,"estoque_contado":56},{"data":"2026-10-05","sku":"YEN9059","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9060","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9061","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-05","sku":"YEN9062","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9063","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9064","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9065","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9066","estoque_sistema":30,"estoque_contado":26},{"data":"2026-10-05","sku":"YEN9067","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-05","sku":"YEN9068","estoque_sistema":9,"estoque_contado":14},{"data":"2026-10-05","sku":"YEN9069","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9070","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9071","estoque_sistema":3,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9072","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-05","sku":"YEN9073","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-05","sku":"YEN9074","estoque_sistema":48,"estoque_contado":48},{"data":"2026-10-05","sku":"YEN9075","estoque_sistema":55,"estoque_contado":55},{"data":"2026-10-05","sku":"YEN9076","estoque_sistema":23,"estoque_contado":23},{"data":"2026-10-05","sku":"YEN9077","estoque_sistema":112,"estoque_contado":112},{"data":"2026-10-05","sku":"YEN9078","estoque_sistema":12,"estoque_contado":12},{"data":"2026-10-05","sku":"YEN9079","estoque_sistema":25,"estoque_contado":25},{"data":"2026-10-05","sku":"YEN9080","estoque_sistema":34,"estoque_contado":34},{"data":"2026-10-05","sku":"YEN9081","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9082","estoque_sistema":0,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9083","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-05","sku":"YEN9084","estoque_sistema":1,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9085","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9086","estoque_sistema":2,"estoque_contado":5},{"data":"2026-10-05","sku":"YEN9087","estoque_sistema":0,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9088","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9089","estoque_sistema":15,"estoque_contado":12},{"data":"2026-10-05","sku":"YEN9090","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9091","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9092","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-05","sku":"YEN9093","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9094","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9095","estoque_sistema":45,"estoque_contado":41},{"data":"2026-10-05","sku":"YEN9096","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9097","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9098","estoque_sistema":7,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9099","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9100","estoque_sistema":0,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9101","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-05","sku":"YEN9102","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9103","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9104","estoque_sistema":17,"estoque_contado":22},{"data":"2026-10-05","sku":"YEN9105","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-05","sku":"YEN9106","estoque_sistema":17,"estoque_contado":18},{"data":"2026-10-05","sku":"YEN9107","estoque_sistema":20,"estoque_contado":20},{"data":"2026-10-05","sku":"YEN9108","estoque_sistema":4,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9109","estoque_sistema":22,"estoque_contado":22},{"data":"2026-10-05","sku":"YEN9110","estoque_sistema":3,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9111","estoque_sistema":4,"estoque_contado":6},{"data":"2026-10-05","sku":"YEN9112","estoque_sistema":0,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9113","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9114","estoque_sistema":13,"estoque_contado":13},{"data":"2026-10-05","sku":"YEN9115","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-05","sku":"YEN9116","estoque_sistema":-4,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9117","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-05","sku":"YEN9118","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-05","sku":"YEN9119","estoque_sistema":7,"estoque_contado":4},{"data":"2026-10-05","sku":"YEN9120","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9001","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9002","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9003","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-12","sku":"YEN9004","estoque_sistema":19,"estoque_contado":17},{"data":"2026-10-12","sku":"YEN9005","estoque_sistema":19,"estoque_contado":15},{"data":"2026-10-12","sku":"YEN9006","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-12","sku":"YEN9007","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-12","sku":"YEN9008","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9009","estoque_sistema":8,"estoque_contado":7},{"data":"2026-10-12","sku":"YEN9010","estoque_sistema":13,"estoque_contado":13},{"data":"2026-10-12","sku":"YEN9011","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-12","sku":"YEN9012","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-12","sku":"YEN9013","estoque_sistema":28,"estoque_contado":28},{"data":"2026-10-12","sku":"YEN9014","estoque_sistema":4,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9015","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9016","estoque_sistema":21,"estoque_contado":19},{"data":"2026-10-12","sku":"YEN9017","estoque_sistema":15,"estoque_contado":20},{"data":"2026-10-12","sku":"YEN9018","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-12","sku":"YEN9019","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9020","estoque_sistema":1,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9021","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9022","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9023","estoque_sistema":21,"estoque_contado":24},{"data":"2026-10-12","sku":"YEN9024","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9025","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-12","sku":"YEN9026","estoque_sistema":65,"estoque_contado":67},{"data":"2026-10-12","sku":"YEN9027","estoque_sistema":89,"estoque_contado":89},{"data":"2026-10-12","sku":"YEN9028","estoque_sistema":7,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9029","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9030","estoque_sistema":4,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9031","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-12","sku":"YEN9032","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-12","sku":"YEN9033","estoque_sistema":31,"estoque_contado":31},{"data":"2026-10-12","sku":"YEN9034","estoque_sistema":6,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9035","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9036","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9037","estoque_sistema":2,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9038","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-12","sku":"YEN9039","estoque_sistema":4,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9040","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9041","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9042","estoque_sistema":5,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9043","estoque_sistema":11,"estoque_contado":13},{"data":"2026-10-12","sku":"YEN9044","estoque_sistema":69,"estoque_contado":69},{"data":"2026-10-12","sku":"YEN9045","estoque_sistema":4,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9046","estoque_sistema":37,"estoque_contado":38},{"data":"2026-10-12","sku":"YEN9047","estoque_sistema":10,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9048","estoque_sistema":26,"estoque_contado":26},{"data":"2026-10-12","sku":"YEN9049","estoque_sistema":116,"estoque_contado":116},{"data":"2026-10-12","sku":"YEN9050","estoque_sistema":3,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9051","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9052","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9053","estoque_sistema":1,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9054","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9055","estoque_sistema":7,"estoque_contado":10},{"data":"2026-10-12","sku":"YEN9056","estoque_sistema":59,"estoque_contado":59},{"data":"2026-10-12","sku":"YEN9057","estoque_sistema":12,"estoque_contado":12},{"data":"2026-10-12","sku":"YEN9058","estoque_sistema":56,"estoque_contado":56},{"data":"2026-10-12","sku":"YEN9059","estoque_sistema":5,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9060","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9061","estoque_sistema":8,"estoque_contado":7},{"data":"2026-10-12","sku":"YEN9062","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9063","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9064","estoque_sistema":5,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9065","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9066","estoque_sistema":31,"estoque_contado":31},{"data":"2026-10-12","sku":"YEN9067","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-12","sku":"YEN9068","estoque_sistema":10,"estoque_contado":15},{"data":"2026-10-12","sku":"YEN9069","estoque_sistema":75,"estoque_contado":75},{"data":"2026-10-12","sku":"YEN9070","estoque_sistema":5,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9071","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9072","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-12","sku":"YEN9073","estoque_sistema":20,"estoque_contado":20},{"data":"2026-10-12","sku":"YEN9074","estoque_sistema":49,"estoque_contado":49},{"data":"2026-10-12","sku":"YEN9075","estoque_sistema":57,"estoque_contado":57},{"data":"2026-10-12","sku":"YEN9076","estoque_sistema":24,"estoque_contado":29},{"data":"2026-10-12","sku":"YEN9077","estoque_sistema":111,"estoque_contado":110},{"data":"2026-10-12","sku":"YEN9078","estoque_sistema":11,"estoque_contado":8},{"data":"2026-10-12","sku":"YEN9079","estoque_sistema":26,"estoque_contado":26},{"data":"2026-10-12","sku":"YEN9080","estoque_sistema":35,"estoque_contado":35},{"data":"2026-10-12","sku":"YEN9081","estoque_sistema":0,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9082","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9083","estoque_sistema":9,"estoque_contado":10},{"data":"2026-10-12","sku":"YEN9084","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9085","estoque_sistema":1,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9086","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9087","estoque_sistema":1,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9088","estoque_sistema":5,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9089","estoque_sistema":14,"estoque_contado":15},{"data":"2026-10-12","sku":"YEN9090","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-12","sku":"YEN9091","estoque_sistema":4,"estoque_contado":6},{"data":"2026-10-12","sku":"YEN9092","estoque_sistema":19,"estoque_contado":19},{"data":"2026-10-12","sku":"YEN9093","estoque_sistema":1,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9094","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-12","sku":"YEN9095","estoque_sistema":46,"estoque_contado":51},{"data":"2026-10-12","sku":"YEN9096","estoque_sistema":5,"estoque_contado":8},{"data":"2026-10-12","sku":"YEN9097","estoque_sistema":5,"estoque_contado":7},{"data":"2026-10-12","sku":"YEN9098","estoque_sistema":9,"estoque_contado":11},{"data":"2026-10-12","sku":"YEN9099","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9100","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-12","sku":"YEN9101","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-12","sku":"YEN9102","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9103","estoque_sistema":5,"estoque_contado":8},{"data":"2026-10-12","sku":"YEN9104","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-12","sku":"YEN9105","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-12","sku":"YEN9106","estoque_sistema":19,"estoque_contado":19},{"data":"2026-10-12","sku":"YEN9107","estoque_sistema":20,"estoque_contado":20},{"data":"2026-10-12","sku":"YEN9108","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-12","sku":"YEN9109","estoque_sistema":21,"estoque_contado":17},{"data":"2026-10-12","sku":"YEN9110","estoque_sistema":3,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9111","estoque_sistema":5,"estoque_contado":8},{"data":"2026-10-12","sku":"YEN9112","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9113","estoque_sistema":1,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9114","estoque_sistema":12,"estoque_contado":10},{"data":"2026-10-12","sku":"YEN9115","estoque_sistema":3,"estoque_contado":2},{"data":"2026-10-12","sku":"YEN9116","estoque_sistema":10,"estoque_contado":11},{"data":"2026-10-12","sku":"YEN9117","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-12","sku":"YEN9118","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-12","sku":"YEN9119","estoque_sistema":8,"estoque_contado":13},{"data":"2026-10-12","sku":"YEN9120","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-19","sku":"YEN9001","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9002","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9003","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-19","sku":"YEN9004","estoque_sistema":17,"estoque_contado":22},{"data":"2026-10-19","sku":"YEN9005","estoque_sistema":19,"estoque_contado":19},{"data":"2026-10-19","sku":"YEN9006","estoque_sistema":9,"estoque_contado":5},{"data":"2026-10-19","sku":"YEN9007","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9008","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9009","estoque_sistema":9,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9010","estoque_sistema":10,"estoque_contado":9},{"data":"2026-10-19","sku":"YEN9011","estoque_sistema":10,"estoque_contado":15},{"data":"2026-10-19","sku":"YEN9012","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9013","estoque_sistema":27,"estoque_contado":30},{"data":"2026-10-19","sku":"YEN9014","estoque_sistema":5,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9015","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-19","sku":"YEN9016","estoque_sistema":22,"estoque_contado":22},{"data":"2026-10-19","sku":"YEN9017","estoque_sistema":14,"estoque_contado":10},{"data":"2026-10-19","sku":"YEN9018","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9019","estoque_sistema":3,"estoque_contado":5},{"data":"2026-10-19","sku":"YEN9020","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9021","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9022","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-19","sku":"YEN9023","estoque_sistema":20,"estoque_contado":22},{"data":"2026-10-19","sku":"YEN9024","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9025","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9026","estoque_sistema":64,"estoque_contado":60},{"data":"2026-10-19","sku":"YEN9027","estoque_sistema":89,"estoque_contado":90},{"data":"2026-10-19","sku":"YEN9028","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9029","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9030","estoque_sistema":3,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9031","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-19","sku":"YEN9032","estoque_sistema":12,"estoque_contado":12},{"data":"2026-10-19","sku":"YEN9033","estoque_sistema":29,"estoque_contado":29},{"data":"2026-10-19","sku":"YEN9034","estoque_sistema":5,"estoque_contado":4},{"data":"2026-10-19","sku":"YEN9035","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9036","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9037","estoque_sistema":1,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9038","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9039","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9040","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-19","sku":"YEN9041","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9042","estoque_sistema":4,"estoque_contado":9},{"data":"2026-10-19","sku":"YEN9043","estoque_sistema":8,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9044","estoque_sistema":70,"estoque_contado":70},{"data":"2026-10-19","sku":"YEN9045","estoque_sistema":5,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9046","estoque_sistema":36,"estoque_contado":41},{"data":"2026-10-19","sku":"YEN9047","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-19","sku":"YEN9048","estoque_sistema":29,"estoque_contado":26},{"data":"2026-10-19","sku":"YEN9049","estoque_sistema":115,"estoque_contado":118},{"data":"2026-10-19","sku":"YEN9050","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9051","estoque_sistema":3,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9052","estoque_sistema":3,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9053","estoque_sistema":1,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9054","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9055","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9056","estoque_sistema":59,"estoque_contado":59},{"data":"2026-10-19","sku":"YEN9057","estoque_sistema":12,"estoque_contado":12},{"data":"2026-10-19","sku":"YEN9058","estoque_sistema":55,"estoque_contado":55},{"data":"2026-10-19","sku":"YEN9059","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9060","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9061","estoque_sistema":9,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9062","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-19","sku":"YEN9063","estoque_sistema":3,"estoque_contado":4},{"data":"2026-10-19","sku":"YEN9064","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9065","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9066","estoque_sistema":30,"estoque_contado":26},{"data":"2026-10-19","sku":"YEN9067","estoque_sistema":12,"estoque_contado":11},{"data":"2026-10-19","sku":"YEN9068","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9069","estoque_sistema":78,"estoque_contado":78},{"data":"2026-10-19","sku":"YEN9070","estoque_sistema":6,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9071","estoque_sistema":4,"estoque_contado":9},{"data":"2026-10-19","sku":"YEN9072","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9073","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-19","sku":"YEN9074","estoque_sistema":50,"estoque_contado":50},{"data":"2026-10-19","sku":"YEN9075","estoque_sistema":56,"estoque_contado":56},{"data":"2026-10-19","sku":"YEN9076","estoque_sistema":24,"estoque_contado":24},{"data":"2026-10-19","sku":"YEN9077","estoque_sistema":114,"estoque_contado":114},{"data":"2026-10-19","sku":"YEN9078","estoque_sistema":12,"estoque_contado":12},{"data":"2026-10-19","sku":"YEN9079","estoque_sistema":27,"estoque_contado":27},{"data":"2026-10-19","sku":"YEN9080","estoque_sistema":35,"estoque_contado":34},{"data":"2026-10-19","sku":"YEN9081","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9082","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9083","estoque_sistema":-3,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9084","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9085","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9086","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9087","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9088","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9089","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-19","sku":"YEN9090","estoque_sistema":5,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9091","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9092","estoque_sistema":19,"estoque_contado":20},{"data":"2026-10-19","sku":"YEN9093","estoque_sistema":0,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9094","estoque_sistema":1,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9095","estoque_sistema":46,"estoque_contado":46},{"data":"2026-10-19","sku":"YEN9096","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9097","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9098","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9099","estoque_sistema":5,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9100","estoque_sistema":0,"estoque_contado":2},{"data":"2026-10-19","sku":"YEN9101","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-19","sku":"YEN9102","estoque_sistema":4,"estoque_contado":3},{"data":"2026-10-19","sku":"YEN9103","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9104","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-19","sku":"YEN9105","estoque_sistema":8,"estoque_contado":11},{"data":"2026-10-19","sku":"YEN9106","estoque_sistema":19,"estoque_contado":19},{"data":"2026-10-19","sku":"YEN9107","estoque_sistema":20,"estoque_contado":20},{"data":"2026-10-19","sku":"YEN9108","estoque_sistema":3,"estoque_contado":8},{"data":"2026-10-19","sku":"YEN9109","estoque_sistema":23,"estoque_contado":28},{"data":"2026-10-19","sku":"YEN9110","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-19","sku":"YEN9111","estoque_sistema":5,"estoque_contado":6},{"data":"2026-10-19","sku":"YEN9112","estoque_sistema":0,"estoque_contado":1},{"data":"2026-10-19","sku":"YEN9113","estoque_sistema":-2,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9114","estoque_sistema":12,"estoque_contado":12},{"data":"2026-10-19","sku":"YEN9115","estoque_sistema":5,"estoque_contado":7},{"data":"2026-10-19","sku":"YEN9116","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-19","sku":"YEN9117","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-19","sku":"YEN9118","estoque_sistema":2,"estoque_contado":1},{"data":"2026-10-19","sku":"YEN9119","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-19","sku":"YEN9120","estoque_sistema":4,"estoque_contado":6},{"data":"2026-10-26","sku":"YEN9001","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9002","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9003","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-26","sku":"YEN9004","estoque_sistema":16,"estoque_contado":19},{"data":"2026-10-26","sku":"YEN9005","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-26","sku":"YEN9006","estoque_sistema":7,"estoque_contado":8},{"data":"2026-10-26","sku":"YEN9007","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9008","estoque_sistema":6,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9009","estoque_sistema":9,"estoque_contado":12},{"data":"2026-10-26","sku":"YEN9010","estoque_sistema":13,"estoque_contado":13},{"data":"2026-10-26","sku":"YEN9011","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-26","sku":"YEN9012","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-26","sku":"YEN9013","estoque_sistema":26,"estoque_contado":28},{"data":"2026-10-26","sku":"YEN9014","estoque_sistema":3,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9015","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9016","estoque_sistema":21,"estoque_contado":19},{"data":"2026-10-26","sku":"YEN9017","estoque_sistema":15,"estoque_contado":15},{"data":"2026-10-26","sku":"YEN9018","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9019","estoque_sistema":4,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9020","estoque_sistema":3,"estoque_contado":6},{"data":"2026-10-26","sku":"YEN9021","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9022","estoque_sistema":4,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9023","estoque_sistema":18,"estoque_contado":14},{"data":"2026-10-26","sku":"YEN9024","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-26","sku":"YEN9025","estoque_sistema":10,"estoque_contado":10},{"data":"2026-10-26","sku":"YEN9026","estoque_sistema":64,"estoque_contado":64},{"data":"2026-10-26","sku":"YEN9027","estoque_sistema":89,"estoque_contado":94},{"data":"2026-10-26","sku":"YEN9028","estoque_sistema":9,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9029","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9030","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9031","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-26","sku":"YEN9032","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-26","sku":"YEN9033","estoque_sistema":32,"estoque_contado":32},{"data":"2026-10-26","sku":"YEN9034","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9035","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9036","estoque_sistema":5,"estoque_contado":6},{"data":"2026-10-26","sku":"YEN9037","estoque_sistema":2,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9038","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9039","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9040","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9041","estoque_sistema":3,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9042","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9043","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-26","sku":"YEN9044","estoque_sistema":67,"estoque_contado":69},{"data":"2026-10-26","sku":"YEN9045","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9046","estoque_sistema":36,"estoque_contado":41},{"data":"2026-10-26","sku":"YEN9047","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-26","sku":"YEN9048","estoque_sistema":29,"estoque_contado":28},{"data":"2026-10-26","sku":"YEN9049","estoque_sistema":115,"estoque_contado":115},{"data":"2026-10-26","sku":"YEN9050","estoque_sistema":5,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9051","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9052","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9053","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9054","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-26","sku":"YEN9055","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9056","estoque_sistema":58,"estoque_contado":61},{"data":"2026-10-26","sku":"YEN9057","estoque_sistema":14,"estoque_contado":15},{"data":"2026-10-26","sku":"YEN9058","estoque_sistema":56,"estoque_contado":57},{"data":"2026-10-26","sku":"YEN9059","estoque_sistema":6,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9060","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9061","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-26","sku":"YEN9062","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9063","estoque_sistema":3,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9064","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9065","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9066","estoque_sistema":32,"estoque_contado":32},{"data":"2026-10-26","sku":"YEN9067","estoque_sistema":11,"estoque_contado":12},{"data":"2026-10-26","sku":"YEN9068","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-26","sku":"YEN9069","estoque_sistema":76,"estoque_contado":76},{"data":"2026-10-26","sku":"YEN9070","estoque_sistema":4,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9071","estoque_sistema":3,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9072","estoque_sistema":7,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9073","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-26","sku":"YEN9074","estoque_sistema":49,"estoque_contado":49},{"data":"2026-10-26","sku":"YEN9075","estoque_sistema":55,"estoque_contado":51},{"data":"2026-10-26","sku":"YEN9076","estoque_sistema":24,"estoque_contado":24},{"data":"2026-10-26","sku":"YEN9077","estoque_sistema":111,"estoque_contado":112},{"data":"2026-10-26","sku":"YEN9078","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-26","sku":"YEN9079","estoque_sistema":27,"estoque_contado":27},{"data":"2026-10-26","sku":"YEN9080","estoque_sistema":34,"estoque_contado":34},{"data":"2026-10-26","sku":"YEN9081","estoque_sistema":1,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9082","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9083","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-26","sku":"YEN9084","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9085","estoque_sistema":0,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9086","estoque_sistema":2,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9087","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9088","estoque_sistema":6,"estoque_contado":6},{"data":"2026-10-26","sku":"YEN9089","estoque_sistema":17,"estoque_contado":13},{"data":"2026-10-26","sku":"YEN9090","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9091","estoque_sistema":-4,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9092","estoque_sistema":19,"estoque_contado":19},{"data":"2026-10-26","sku":"YEN9093","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9094","estoque_sistema":2,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9095","estoque_sistema":46,"estoque_contado":43},{"data":"2026-10-26","sku":"YEN9096","estoque_sistema":6,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9097","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9098","estoque_sistema":8,"estoque_contado":8},{"data":"2026-10-26","sku":"YEN9099","estoque_sistema":2,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9100","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9101","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9102","estoque_sistema":2,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9103","estoque_sistema":4,"estoque_contado":7},{"data":"2026-10-26","sku":"YEN9104","estoque_sistema":18,"estoque_contado":18},{"data":"2026-10-26","sku":"YEN9105","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-26","sku":"YEN9106","estoque_sistema":17,"estoque_contado":17},{"data":"2026-10-26","sku":"YEN9107","estoque_sistema":22,"estoque_contado":22},{"data":"2026-10-26","sku":"YEN9108","estoque_sistema":5,"estoque_contado":5},{"data":"2026-10-26","sku":"YEN9109","estoque_sistema":23,"estoque_contado":23},{"data":"2026-10-26","sku":"YEN9110","estoque_sistema":2,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9111","estoque_sistema":3,"estoque_contado":3},{"data":"2026-10-26","sku":"YEN9112","estoque_sistema":1,"estoque_contado":1},{"data":"2026-10-26","sku":"YEN9113","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9114","estoque_sistema":15,"estoque_contado":16},{"data":"2026-10-26","sku":"YEN9115","estoque_sistema":4,"estoque_contado":4},{"data":"2026-10-26","sku":"YEN9116","estoque_sistema":11,"estoque_contado":11},{"data":"2026-10-26","sku":"YEN9117","estoque_sistema":2,"estoque_contado":2},{"data":"2026-10-26","sku":"YEN9118","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-10-26","sku":"YEN9119","estoque_sistema":9,"estoque_contado":9},{"data":"2026-10-26","sku":"YEN9120","estoque_sistema":1,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9001","estoque_sistema":4,"estoque_contado":4},{"data":"2026-11-02","sku":"YEN9002","estoque_sistema":4,"estoque_contado":4},{"data":"2026-11-02","sku":"YEN9003","estoque_sistema":11,"estoque_contado":11},{"data":"2026-11-02","sku":"YEN9004","estoque_sistema":19,"estoque_contado":19},{"data":"2026-11-02","sku":"YEN9005","estoque_sistema":18,"estoque_contado":21},{"data":"2026-11-02","sku":"YEN9006","estoque_sistema":7,"estoque_contado":7},{"data":"2026-11-02","sku":"YEN9007","estoque_sistema":5,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9008","estoque_sistema":7,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9009","estoque_sistema":9,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9010","estoque_sistema":10,"estoque_contado":10},{"data":"2026-11-02","sku":"YEN9011","estoque_sistema":9,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9012","estoque_sistema":9,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9013","estoque_sistema":27,"estoque_contado":27},{"data":"2026-11-02","sku":"YEN9014","estoque_sistema":6,"estoque_contado":5},{"data":"2026-11-02","sku":"YEN9015","estoque_sistema":1,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9016","estoque_sistema":23,"estoque_contado":22},{"data":"2026-11-02","sku":"YEN9017","estoque_sistema":15,"estoque_contado":11},{"data":"2026-11-02","sku":"YEN9018","estoque_sistema":7,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9019","estoque_sistema":3,"estoque_contado":4},{"data":"2026-11-02","sku":"YEN9020","estoque_sistema":4,"estoque_contado":4},{"data":"2026-11-02","sku":"YEN9021","estoque_sistema":3,"estoque_contado":8},{"data":"2026-11-02","sku":"YEN9022","estoque_sistema":6,"estoque_contado":6},{"data":"2026-11-02","sku":"YEN9023","estoque_sistema":19,"estoque_contado":17},{"data":"2026-11-02","sku":"YEN9024","estoque_sistema":7,"estoque_contado":7},{"data":"2026-11-02","sku":"YEN9025","estoque_sistema":8,"estoque_contado":8},{"data":"2026-11-02","sku":"YEN9026","estoque_sistema":66,"estoque_contado":66},{"data":"2026-11-02","sku":"YEN9027","estoque_sistema":86,"estoque_contado":86},{"data":"2026-11-02","sku":"YEN9028","estoque_sistema":6,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9029","estoque_sistema":3,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9030","estoque_sistema":1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9031","estoque_sistema":19,"estoque_contado":16},{"data":"2026-11-02","sku":"YEN9032","estoque_sistema":10,"estoque_contado":11},{"data":"2026-11-02","sku":"YEN9033","estoque_sistema":32,"estoque_contado":32},{"data":"2026-11-02","sku":"YEN9034","estoque_sistema":7,"estoque_contado":8},{"data":"2026-11-02","sku":"YEN9035","estoque_sistema":4,"estoque_contado":5},{"data":"2026-11-02","sku":"YEN9036","estoque_sistema":5,"estoque_contado":5},{"data":"2026-11-02","sku":"YEN9037","estoque_sistema":1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9038","estoque_sistema":4,"estoque_contado":4},{"data":"2026-11-02","sku":"YEN9039","estoque_sistema":5,"estoque_contado":6},{"data":"2026-11-02","sku":"YEN9040","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9041","estoque_sistema":1,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9042","estoque_sistema":4,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9043","estoque_sistema":11,"estoque_contado":11},{"data":"2026-11-02","sku":"YEN9044","estoque_sistema":67,"estoque_contado":67},{"data":"2026-11-02","sku":"YEN9045","estoque_sistema":5,"estoque_contado":7},{"data":"2026-11-02","sku":"YEN9046","estoque_sistema":36,"estoque_contado":36},{"data":"2026-11-02","sku":"YEN9047","estoque_sistema":10,"estoque_contado":10},{"data":"2026-11-02","sku":"YEN9048","estoque_sistema":26,"estoque_contado":27},{"data":"2026-11-02","sku":"YEN9049","estoque_sistema":114,"estoque_contado":114},{"data":"2026-11-02","sku":"YEN9050","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9051","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9052","estoque_sistema":0,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9053","estoque_sistema":1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9054","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9055","estoque_sistema":9,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9056","estoque_sistema":59,"estoque_contado":59},{"data":"2026-11-02","sku":"YEN9057","estoque_sistema":13,"estoque_contado":18},{"data":"2026-11-02","sku":"YEN9058","estoque_sistema":-1,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9059","estoque_sistema":7,"estoque_contado":12},{"data":"2026-11-02","sku":"YEN9060","estoque_sistema":6,"estoque_contado":7},{"data":"2026-11-02","sku":"YEN9061","estoque_sistema":9,"estoque_contado":6},{"data":"2026-11-02","sku":"YEN9062","estoque_sistema":1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9063","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9064","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9065","estoque_sistema":-3,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9066","estoque_sistema":30,"estoque_contado":30},{"data":"2026-11-02","sku":"YEN9067","estoque_sistema":9,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9068","estoque_sistema":8,"estoque_contado":8},{"data":"2026-11-02","sku":"YEN9069","estoque_sistema":77,"estoque_contado":80},{"data":"2026-11-02","sku":"YEN9070","estoque_sistema":6,"estoque_contado":7},{"data":"2026-11-02","sku":"YEN9071","estoque_sistema":5,"estoque_contado":5},{"data":"2026-11-02","sku":"YEN9072","estoque_sistema":10,"estoque_contado":10},{"data":"2026-11-02","sku":"YEN9073","estoque_sistema":20,"estoque_contado":20},{"data":"2026-11-02","sku":"YEN9074","estoque_sistema":47,"estoque_contado":48},{"data":"2026-11-02","sku":"YEN9075","estoque_sistema":57,"estoque_contado":57},{"data":"2026-11-02","sku":"YEN9076","estoque_sistema":23,"estoque_contado":23},{"data":"2026-11-02","sku":"YEN9077","estoque_sistema":111,"estoque_contado":111},{"data":"2026-11-02","sku":"YEN9078","estoque_sistema":11,"estoque_contado":11},{"data":"2026-11-02","sku":"YEN9079","estoque_sistema":26,"estoque_contado":26},{"data":"2026-11-02","sku":"YEN9080","estoque_sistema":36,"estoque_contado":37},{"data":"2026-11-02","sku":"YEN9081","estoque_sistema":2,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9082","estoque_sistema":0,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9083","estoque_sistema":10,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9084","estoque_sistema":0,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9085","estoque_sistema":1,"estoque_contado":6},{"data":"2026-11-02","sku":"YEN9086","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9087","estoque_sistema":1,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9088","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9089","estoque_sistema":14,"estoque_contado":15},{"data":"2026-11-02","sku":"YEN9090","estoque_sistema":3,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9091","estoque_sistema":2,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9092","estoque_sistema":19,"estoque_contado":19},{"data":"2026-11-02","sku":"YEN9093","estoque_sistema":0,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9094","estoque_sistema":1,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9095","estoque_sistema":45,"estoque_contado":46},{"data":"2026-11-02","sku":"YEN9096","estoque_sistema":6,"estoque_contado":6},{"data":"2026-11-02","sku":"YEN9097","estoque_sistema":5,"estoque_contado":10},{"data":"2026-11-02","sku":"YEN9098","estoque_sistema":9,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9099","estoque_sistema":5,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9100","estoque_sistema":1,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9101","estoque_sistema":-1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9102","estoque_sistema":1,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9103","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9104","estoque_sistema":17,"estoque_contado":17},{"data":"2026-11-02","sku":"YEN9105","estoque_sistema":7,"estoque_contado":7},{"data":"2026-11-02","sku":"YEN9106","estoque_sistema":18,"estoque_contado":21},{"data":"2026-11-02","sku":"YEN9107","estoque_sistema":19,"estoque_contado":19},{"data":"2026-11-02","sku":"YEN9108","estoque_sistema":4,"estoque_contado":9},{"data":"2026-11-02","sku":"YEN9109","estoque_sistema":-2,"estoque_contado":0},{"data":"2026-11-02","sku":"YEN9110","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9111","estoque_sistema":3,"estoque_contado":3},{"data":"2026-11-02","sku":"YEN9112","estoque_sistema":2,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9113","estoque_sistema":0,"estoque_contado":2},{"data":"2026-11-02","sku":"YEN9114","estoque_sistema":13,"estoque_contado":13},{"data":"2026-11-02","sku":"YEN9115","estoque_sistema":3,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9116","estoque_sistema":12,"estoque_contado":12},{"data":"2026-11-02","sku":"YEN9117","estoque_sistema":0,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9118","estoque_sistema":1,"estoque_contado":1},{"data":"2026-11-02","sku":"YEN9119","estoque_sistema":7,"estoque_contado":8},{"data":"2026-11-02","sku":"YEN9120","estoque_sistema":4,"estoque_contado":7}],"validacoes":[{"sku_a":"YEN9001","sku_b":"YEN9002","status":"VALIDADO"},{"sku_a":"YEN9001","sku_b":"YEN9003","status":"VALIDADO"},{"sku_a":"YEN9001","sku_b":"YEN9004","status":"VALIDADO"},{"sku_a":"YEN9002","sku_b":"YEN9003","status":"VALIDADO"},{"sku_a":"YEN9002","sku_b":"YEN9004","status":"VALIDADO"},{"sku_a":"YEN9005","sku_b":"YEN9007","status":"VALIDADO"},{"sku_a":"YEN9008","sku_b":"YEN9009","status":"VALIDADO"},{"sku_a":"YEN9009","sku_b":"YEN9010","status":"VALIDADO"},{"sku_a":"YEN9011","sku_b":"YEN9013","status":"VALIDADO"},{"sku_a":"YEN9019","sku_b":"YEN9021","status":"VALIDADO"},{"sku_a":"YEN9022","sku_b":"YEN9023","status":"VALIDADO"},{"sku_a":"YEN9022","sku_b":"YEN9025","status":"VALIDADO"},{"sku_a":"YEN9023","sku_b":"YEN9024","status":"VALIDADO"},{"sku_a":"YEN9023","sku_b":"YEN9025","status":"VALIDADO"},{"sku_a":"YEN9026","sku_b":"YEN9027","status":"VALIDADO"},{"sku_a":"YEN9026","sku_b":"YEN9028","status":"VALIDADO"},{"sku_a":"YEN9027","sku_b":"YEN9028","status":"VALIDADO"},{"sku_a":"YEN9031","sku_b":"YEN9032","status":"VALIDADO"},{"sku_a":"YEN9032","sku_b":"YEN9034","status":"VALIDADO"},{"sku_a":"YEN9035","sku_b":"YEN9036","status":"VALIDADO"},{"sku_a":"YEN9039","sku_b":"YEN9041","status":"VALIDADO"},{"sku_a":"YEN9042","sku_b":"YEN9043","status":"VALIDADO"},{"sku_a":"YEN9044","sku_b":"YEN9046","status":"VALIDADO"},{"sku_a":"YEN9047","sku_b":"YEN9049","status":"VALIDADO"},{"sku_a":"YEN9050","sku_b":"YEN9051","status":"VALIDADO"},{"sku_a":"YEN9051","sku_b":"YEN9052","status":"VALIDADO"},{"sku_a":"YEN9051","sku_b":"YEN9053","status":"VALIDADO"},{"sku_a":"YEN9054","sku_b":"YEN9055","status":"VALIDADO"},{"sku_a":"YEN9054","sku_b":"YEN9057","status":"VALIDADO"},{"sku_a":"YEN9055","sku_b":"YEN9056","status":"VALIDADO"},{"sku_a":"YEN9055","sku_b":"YEN9057","status":"VALIDADO"},{"sku_a":"YEN9058","sku_b":"YEN9059","status":"VALIDADO"},{"sku_a":"YEN9058","sku_b":"YEN9061","status":"VALIDADO"},{"sku_a":"YEN9059","sku_b":"YEN9061","status":"VALIDADO"},{"sku_a":"YEN9062","sku_b":"YEN9064","status":"VALIDADO"},{"sku_a":"YEN9063","sku_b":"YEN9064","status":"VALIDADO"},{"sku_a":"YEN9065","sku_b":"YEN9066","status":"VALIDADO"},{"sku_a":"YEN9067","sku_b":"YEN9068","status":"VALIDADO"},{"sku_a":"YEN9070","sku_b":"YEN9071","status":"VALIDADO"},{"sku_a":"YEN9070","sku_b":"YEN9073","status":"VALIDADO"},{"sku_a":"YEN9071","sku_b":"YEN9072","status":"VALIDADO"},{"sku_a":"YEN9071","sku_b":"YEN9073","status":"VALIDADO"},{"sku_a":"YEN9072","sku_b":"YEN9073","status":"VALIDADO"},{"sku_a":"YEN9074","sku_b":"YEN9075","status":"VALIDADO"},{"sku_a":"YEN9074","sku_b":"YEN9076","status":"VALIDADO"},{"sku_a":"YEN9075","sku_b":"YEN9076","status":"VALIDADO"},{"sku_a":"YEN9077","sku_b":"YEN9079","status":"VALIDADO"},{"sku_a":"YEN9080","sku_b":"YEN9081","status":"VALIDADO"}],"pedidos":[{"pedido_id":"P001","data_pedido":"2026-10-21","sku":"YEN9078","qtd_planejada":24,"qtd_comprada":16,"qtd_recebida":16,"data_prevista":"2026-10-28","data_recebimento":"2026-10-28","ruptura_prevista":"2026-10-27","ruptura_registrada":"N"},{"pedido_id":"P002","data_pedido":"2026-10-24","sku":"YEN9058","qtd_planejada":29,"qtd_comprada":29,"qtd_recebida":29,"data_prevista":"2026-10-31","data_recebimento":"2026-10-31","ruptura_prevista":"2026-11-01","ruptura_registrada":"N"},{"pedido_id":"P003","data_pedido":"2026-10-27","sku":"YEN9116","qtd_planejada":9,"qtd_comprada":9,"qtd_recebida":9,"data_prevista":"2026-11-03","data_recebimento":"2026-11-04","ruptura_prevista":"2026-11-02","ruptura_registrada":"N"},{"pedido_id":"P004","data_pedido":"2026-10-24","sku":"YEN9010","qtd_planejada":31,"qtd_comprada":31,"qtd_recebida":31,"data_prevista":"2026-10-31","data_recebimento":"2026-10-31","ruptura_prevista":"2026-11-01","ruptura_registrada":"N"},{"pedido_id":"P005","data_pedido":"2026-10-07","sku":"YEN9044","qtd_planejada":42,"qtd_comprada":42,"qtd_recebida":42,"data_prevista":"2026-10-14","data_recebimento":"2026-10-18","ruptura_prevista":"2026-10-15","ruptura_registrada":"N"},{"pedido_id":"P006","data_pedido":"2026-10-24","sku":"YEN9031","qtd_planejada":10,"qtd_comprada":10,"qtd_recebida":10,"data_prevista":"2026-10-31","data_recebimento":"2026-10-31","ruptura_prevista":"2026-11-03","ruptura_registrada":"N"},{"pedido_id":"P007","data_pedido":"2026-10-21","sku":"YEN9002","qtd_planejada":6,"qtd_comprada":6,"qtd_recebida":6,"data_prevista":"2026-10-28","data_recebimento":"2026-10-28","ruptura_prevista":"2026-10-29","ruptura_registrada":"S"},{"pedido_id":"P008","data_pedido":"2026-10-18","sku":"YEN9079","qtd_planejada":29,"qtd_comprada":20,"qtd_recebida":"","data_prevista":"2026-10-25","data_recebimento":"","ruptura_prevista":"2026-10-25","ruptura_registrada":"N"},{"pedido_id":"P009","data_pedido":"2026-10-27","sku":"YEN9077","qtd_planejada":60,"qtd_comprada":60,"qtd_recebida":59,"data_prevista":"2026-11-03","data_recebimento":"2026-11-03","ruptura_prevista":"2026-11-07","ruptura_registrada":"N"},{"pedido_id":"P010","data_pedido":"2026-10-15","sku":"YEN9070","qtd_planejada":19,"qtd_comprada":19,"qtd_recebida":19,"data_prevista":"2026-10-22","data_recebimento":"2026-10-23","ruptura_prevista":"2026-10-22","ruptura_registrada":"N"},{"pedido_id":"P011","data_pedido":"2026-10-08","sku":"YEN9048","qtd_planejada":22,"qtd_comprada":22,"qtd_recebida":20,"data_prevista":"2026-10-15","data_recebimento":"2026-10-17","ruptura_prevista":"2026-10-19","ruptura_registrada":"N"},{"pedido_id":"P012","data_pedido":"2026-10-13","sku":"YEN9033","qtd_planejada":38,"qtd_comprada":38,"qtd_recebida":38,"data_prevista":"2026-10-20","data_recebimento":"2026-10-21","ruptura_prevista":"2026-10-24","ruptura_registrada":"S"},{"pedido_id":"P013","data_pedido":"2026-10-21","sku":"YEN9023","qtd_planejada":46,"qtd_comprada":46,"qtd_recebida":46,"data_prevista":"2026-10-28","data_recebimento":"2026-10-28","ruptura_prevista":"2026-10-30","ruptura_registrada":"N"},{"pedido_id":"P014","data_pedido":"2026-10-15","sku":"YEN9034","qtd_planejada":4,"qtd_comprada":4,"qtd_recebida":2,"data_prevista":"2026-10-22","data_recebimento":"2026-10-23","ruptura_prevista":"2026-10-26","ruptura_registrada":"N"},{"pedido_id":"P015","data_pedido":"2026-10-18","sku":"YEN9004","qtd_planejada":28,"qtd_comprada":28,"qtd_recebida":"","data_prevista":"2026-10-25","data_recebimento":"","ruptura_prevista":"2026-10-28","ruptura_registrada":"N"},{"pedido_id":"P016","data_pedido":"2026-10-30","sku":"YEN9025","qtd_planejada":5,"qtd_comprada":5,"qtd_recebida":5,"data_prevista":"2026-11-06","data_recebimento":"2026-11-06","ruptura_prevista":"2026-11-10","ruptura_registrada":"S"},{"pedido_id":"P017","data_pedido":"2026-10-13","sku":"YEN9050","qtd_planejada":4,"qtd_comprada":4,"qtd_recebida":4,"data_prevista":"2026-10-20","data_recebimento":"2026-10-20","ruptura_prevista":"2026-10-21","ruptura_registrada":"N"},{"pedido_id":"P018","data_pedido":"2026-10-24","sku":"YEN9080","qtd_planejada":23,"qtd_comprada":23,"qtd_recebida":23,"data_prevista":"2026-10-31","data_recebimento":"2026-10-31","ruptura_prevista":"2026-10-31","ruptura_registrada":"S"},{"pedido_id":"P019","data_pedido":"2026-10-12","sku":"YEN9055","qtd_planejada":13,"qtd_comprada":13,"qtd_recebida":13,"data_prevista":"2026-10-19","data_recebimento":"2026-10-21","ruptura_prevista":"2026-10-24","ruptura_registrada":"N"},{"pedido_id":"P020","data_pedido":"2026-10-15","sku":"YEN9067","qtd_planejada":20,"qtd_comprada":20,"qtd_recebida":20,"data_prevista":"2026-10-22","data_recebimento":"2026-10-24","ruptura_prevista":"2026-10-21","ruptura_registrada":"N"},{"pedido_id":"P021","data_pedido":"2026-10-24","sku":"YEN9043","qtd_planejada":13,"qtd_comprada":9,"qtd_recebida":9,"data_prevista":"2026-10-31","data_recebimento":"2026-10-31","ruptura_prevista":"2026-11-04","ruptura_registrada":"N"},{"pedido_id":"P022","data_pedido":"2026-10-18","sku":"YEN9073","qtd_planejada":34,"qtd_comprada":34,"qtd_recebida":34,"data_prevista":"2026-10-25","data_recebimento":"2026-10-29","ruptura_prevista":"2026-10-28","ruptura_registrada":"N"},{"pedido_id":"P023","data_pedido":"2026-10-20","sku":"YEN9006","qtd_planejada":12,"qtd_comprada":12,"qtd_recebida":"","data_prevista":"2026-10-27","data_recebimento":"","ruptura_prevista":"2026-10-27","ruptura_registrada":"N"},{"pedido_id":"P024","data_pedido":"2026-10-06","sku":"YEN9047","qtd_planejada":11,"qtd_comprada":7,"qtd_recebida":7,"data_prevista":"2026-10-13","data_recebimento":"2026-10-13","ruptura_prevista":"2026-10-13","ruptura_registrada":"N"},{"pedido_id":"P025","data_pedido":"2026-10-29","sku":"YEN9054","qtd_planejada":13,"qtd_comprada":9,"qtd_recebida":9,"data_prevista":"2026-11-05","data_recebimento":"2026-11-05","ruptura_prevista":"2026-11-06","ruptura_registrada":"N"},{"pedido_id":"P026","data_pedido":"2026-10-15","sku":"YEN9088","qtd_planejada":10,"qtd_comprada":10,"qtd_recebida":"","data_prevista":"2026-10-22","data_recebimento":"","ruptura_prevista":"2026-10-22","ruptura_registrada":"N"},{"pedido_id":"P027","data_pedido":"2026-10-09","sku":"YEN9003","qtd_planejada":42,"qtd_comprada":42,"qtd_recebida":41,"data_prevista":"2026-10-16","data_recebimento":"2026-10-16","ruptura_prevista":"2026-10-16","ruptura_registrada":"N"},{"pedido_id":"P028","data_pedido":"2026-10-06","sku":"YEN9024","qtd_planejada":12,"qtd_comprada":12,"qtd_recebida":9,"data_prevista":"2026-10-13","data_recebimento":"2026-10-17","ruptura_prevista":"2026-10-16","ruptura_registrada":"N"},{"pedido_id":"P029","data_pedido":"2026-10-28","sku":"YEN9074","qtd_planejada":20,"qtd_comprada":20,"qtd_recebida":17,"data_prevista":"2026-11-04","data_recebimento":"2026-11-04","ruptura_prevista":"2026-11-05","ruptura_registrada":"N"},{"pedido_id":"P030","data_pedido":"2026-10-09","sku":"YEN9114","qtd_planejada":16,"qtd_comprada":16,"qtd_recebida":"","data_prevista":"2026-10-16","data_recebimento":"","ruptura_prevista":"2026-10-21","ruptura_registrada":"N"}]};
+
+/* ===== ENGINE:START ===== (funções puras, sem DOM — testadas em tests/test_motor.js) */
+const BM = (() => {
+  const num = (v) => {
+    let s = String(v ?? '').trim();
+    if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '');
+    const n = parseFloat(s.replace(',', '.'));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const tokens = (s) => String(s || '').split(/[|;,\s]+/).filter(Boolean).map((x) => x.toUpperCase());
+  const pairKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+  const jaccard = (A, B) => {
+    if (!A.size && !B.size) return 0;
+    let inter = 0; A.forEach((t) => { if (B.has(t)) inter++; });
+    return inter / (A.size + B.size - inter);
+  };
+
+  function parseCSV(text) {
+    text = String(text).replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const d = first.split(';').length >= first.split(',').length ? ';' : ',';
+    const rows = []; let cur = [], field = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; } else field += c; }
+      else if (c === '"') q = true;
+      else if (c === d) { cur.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; cur.push(field); field = ''; if (cur.length > 1 || cur[0] !== '') rows.push(cur); cur = []; }
+      else field += c;
+    }
+    if (field !== '' || cur.length) { cur.push(field); rows.push(cur); }
+    if (!rows.length) return [];
+    const head = rows.shift().map((h) => h.trim().toLowerCase());
+    return rows.map((r) => { const o = {}; head.forEach((h, i) => { o[h] = (r[i] ?? '').trim(); }); return o; });
+  }
+
+  function normSkus(rows) {
+    return rows.filter((r) => r.sku).map((r) => ({
+      sku: r.sku, descricao: r.descricao || '', categoria: (r.categoria || '').toUpperCase(), fornecedor: r.fornecedor || '—',
+      custo: num(r.custo), preco: num(r.preco), vendas_28d: num(r.vendas_28d), oem: r.oem || '', motor: r.motor || '',
+    }));
+  }
+
+  // Curva ABC por receita (vendas 28d × preço). O SKU que cruza o corte pertence à curva anterior.
+  function classifyABC(skus, cutA = 0.8, cutB = 0.95) {
+    const list = skus.map((s) => ({ sku: s.sku, receita: s.vendas_28d * s.preco }))
+      .sort((a, b) => b.receita - a.receita || a.sku.localeCompare(b.sku));
+    const total = list.reduce((t, x) => t + x.receita, 0) || 1;
+    let acum = 0; const map = {};
+    list.forEach((x, i) => {
+      const antes = acum / total; acum += x.receita;
+      const curva = x.receita <= 0 ? 'C' : antes < cutA ? 'A' : antes < cutB ? 'B' : 'C';
+      map[x.sku] = { curva, receita: x.receita, share: x.receita / total, acum: acum / total, rank: i + 1 };
+    });
+    return { map, list: list.map((x) => ({ ...x, ...map[x.sku] })), total };
+  }
+
+  // Pares sugeridos: mesma categoria; score = 0,7 × Jaccard(OEM) + 0,3 × Jaccard(motor). Índice invertido por OEM.
+  function similarPairs(skus, minScore = 0.45) {
+    const oem = skus.map((s) => new Set(tokens(s.oem))), mot = skus.map((s) => new Set(tokens(s.motor)));
+    const idx = new Map();
+    oem.forEach((set, i) => set.forEach((t) => { if (!idx.has(t)) idx.set(t, []); idx.get(t).push(i); }));
+    const seen = new Set(), out = [];
+    idx.forEach((list) => {
+      for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+        const i = list[a], j = list[b], k = i + '-' + j;
+        if (seen.has(k)) continue; seen.add(k);
+        if (skus[i].categoria !== skus[j].categoria) continue;
+        const jo = jaccard(oem[i], oem[j]), jm = jaccard(mot[i], mot[j]);
+        const score = Math.round((0.7 * jo + 0.3 * jm) * 100) / 100;
+        if (score >= minScore) out.push({ a: skus[i].sku, b: skus[j].sku, score, oemComum: [...oem[i]].filter((t) => oem[j].has(t)), motorIgual: jm === 1 });
+      }
+    });
+    return out.sort((x, y) => y.score - x.score || x.a.localeCompare(y.a));
+  }
+
+  function adjacency(pairList) {
+    const m = new Map();
+    const add = (x, y, s) => { if (!m.has(x)) m.set(x, []); m.get(x).push({ sku: y, score: s }); };
+    pairList.forEach((p) => { add(p.a, p.b, p.score); add(p.b, p.a, p.score); });
+    return m;
+  }
+
+  // Plano de N semanas: meta acumulada na semana k = demanda/dia × (7k + prazo + segurança); compra = meta − saldo.
+  function planRow(s, snap, curva, p) {
+    const st = snap || { sis: 0, cont: undefined };
+    const base = p.base === 'sistema' ? st.sis : (st.cont ?? st.sis);
+    const S = Math.max(0, base || 0);
+    const dDia = s.vendas_28d / 28;
+    const cob = dDia > 0 ? S / dDia : Infinity;
+    const cum = []; let prev = 0;
+    for (let k = 1; k <= p.semanas; k++) {
+      const u = Math.max(0, Math.ceil(dDia * (7 * k + p.prazo + p.seguranca) - S - 1e-9));
+      cum.push(Math.max(u, prev)); prev = cum[cum.length - 1];
+    }
+    const sem = cum.map((u, i) => u - (i ? cum[i - 1] : 0));
+    const total = cum[cum.length - 1] || 0;
+    return {
+      sku: s.sku, descricao: s.descricao, categoria: s.categoria, fornecedor: s.fornecedor, curva, custo: s.custo, preco: s.preco,
+      vendas: s.vendas_28d, dDia, S, cobertura: cob, urgente: dDia > 0 && cob < p.prazo,
+      divergente: st.cont !== undefined && Math.abs((st.sis || 0) - st.cont) > 1, negativo: (st.sis || 0) < 0, sis: st.sis, cont: st.cont,
+      sem, total, valor: total * s.custo,
+      // Bloco A = fundamentado (saldo confiável); Bloco B = depende de validação (contagem divergente ou saldo negativo)
+      bloco: ((st.cont !== undefined && Math.abs((st.sis || 0) - st.cont) > 1) || (st.sis || 0) < 0) ? 'B' : 'A',
+    };
+  }
+
+  // Otimização por similares (um passo): 1) usar excedente de estoque do similar; 2) comprar o similar mais barato.
+  function optimize(rows, rowMap, adj, p) {
+    const usado = {}, actions = [];
+    const alvo = (r) => r.dDia * (7 * p.semanas + p.prazo + p.seguranca);
+    rows.forEach((r) => {
+      if (r.total <= 0) return;
+      const cands = (adj.get(r.sku) || []).map((c) => rowMap.get(c.sku)).filter(Boolean);
+      let resto = r.total;
+      const exc = cands.map((c) => ({ c, e: Math.max(0, Math.floor(c.S - alvo(c))) - (usado[c.sku] || 0) })).filter((x) => x.e > 0).sort((a, b) => b.e - a.e);
+      for (const x of exc) {
+        if (resto <= 0) break;
+        const q = Math.min(resto, x.e); usado[x.c.sku] = (usado[x.c.sku] || 0) + q; resto -= q;
+        actions.push({ tipo: 'USAR EXCEDENTE', origem: r, destino: x.c, qtd: q, economia: q * r.custo });
+      }
+      if (resto > 0) {
+        const barato = cands.filter((c) => c.custo < r.custo).sort((a, b) => a.custo - b.custo)[0];
+        if (barato) actions.push({ tipo: 'SUBSTITUIR', origem: r, destino: barato, qtd: resto, economia: resto * (r.custo - barato.custo) });
+      }
+    });
+    return actions;
+  }
+
+  function pedidoOtimizado(rows, rowMap, actions) {
+    const qty = new Map(rows.filter((r) => r.total > 0).map((r) => [r.sku, r.total]));
+    actions.forEach((a) => {
+      qty.set(a.origem.sku, (qty.get(a.origem.sku) || 0) - a.qtd);
+      if (a.tipo === 'SUBSTITUIR') qty.set(a.destino.sku, (qty.get(a.destino.sku) || 0) + a.qtd);
+    });
+    return [...qty].filter(([, q]) => q > 0).map(([sku, q]) => {
+      const r = rowMap.get(sku);
+      return { sku, descricao: r.descricao, fornecedor: r.fornecedor, curva: r.curva, custo: r.custo, qtd: q, valor: q * r.custo };
+    }).sort((a, b) => a.fornecedor.localeCompare(b.fornecedor) || b.valor - a.valor);
+  }
+
+  function porFornecedor(baseRows, otimLines) {
+    const m = new Map();
+    const get = (f) => { if (!m.has(f)) m.set(f, { fornecedor: f, base: 0, otim: 0, qBase: 0, qOtim: 0 }); return m.get(f); };
+    baseRows.filter((r) => r.total > 0).forEach((r) => { const g = get(r.fornecedor); g.base += r.valor; g.qBase += r.total; });
+    otimLines.forEach((l) => { const g = get(l.fornecedor); g.otim += l.valor; g.qOtim += l.qtd; });
+    return [...m.values()].sort((a, b) => b.base - a.base);
+  }
+
+  // Acuracidade do estoque: exata (sistema = contado) e com tolerância de 1 unidade, por curva.
+  function acuracidade(snapRows, curvaOf, custoOf) {
+    const out = {};
+    ['A', 'B', 'C', 'TOTAL'].forEach((c) => { out[c] = { n: 0, exata: 0, tol1: 0, negativos: 0, divRS: 0 }; });
+    snapRows.forEach((r) => {
+      const c = curvaOf(r.sku); if (!c) return;
+      [out[c], out.TOTAL].forEach((o) => {
+        const d = Math.abs(r.sis - r.cont);
+        o.n++; if (d === 0) o.exata++; if (d <= 1) o.tol1++; if (r.sis < 0) o.negativos++; o.divRS += d * (custoOf(r.sku) || 0);
+      });
+    });
+    Object.values(out).forEach((o) => { o.pExata = o.n ? o.exata / o.n : 0; o.pTol1 = o.n ? o.tol1 / o.n : 0; });
+    return out;
+  }
+
+  function historicoAcuracidade(contagens, curvaOf) {
+    const byDate = new Map();
+    contagens.forEach((r) => { if (!byDate.has(r.data)) byDate.set(r.data, []); byDate.get(r.data).push(r); });
+    return [...byDate.keys()].sort().map((d) => ({ data: d, acc: acuracidade(byDate.get(d), curvaOf, () => 0) }));
+  }
+
+  // Monitor de pedidos. Ruptura evitada exige: compra + recebimento até a ruptura prevista + nenhuma ruptura registrada.
+  function monitorPedidos(pedidos, curvaOf, ref) {
+    const d = (s) => (s ? new Date(s + 'T00:00:00').getTime() : NaN);
+    const rows = pedidos.map((p) => {
+      const planejada = num(p.qtd_planejada), comprada = num(p.qtd_comprada);
+      const temRec = p.qtd_recebida !== '' && p.qtd_recebida != null && p.data_recebimento;
+      const recebida = temRec ? num(p.qtd_recebida) : 0;
+      let status;
+      if (!temRec) status = d(ref) > d(p.data_prevista) ? 'ATRASADO' : 'EM ABERTO';
+      else if (recebida < comprada * 0.95) status = 'PARCIAL';
+      else status = d(p.data_recebimento) <= d(p.data_prevista) ? 'NO PRAZO' : 'COM ATRASO';
+      const atraso = temRec ? Math.round((d(p.data_recebimento) - d(p.data_prevista)) / 864e5) : (status === 'ATRASADO' ? Math.round((d(ref) - d(p.data_prevista)) / 864e5) : 0);
+      const evitada = comprada > 0 && temRec && recebida > 0 && d(p.data_recebimento) <= d(p.ruptura_prevista) && p.ruptura_registrada !== 'S';
+      return { ...p, planejada, comprada, recebida, temRec, status, atraso, evitada, curva: curvaOf(p.sku) || '?' };
+    });
+    const by = {};
+    ['A', 'B', 'C', 'TOTAL'].forEach((c) => { by[c] = { n: 0, plan: 0, comp: 0, rec: 0, recComp: 0, recebidos: 0, noPrazo: 0, atrasados: 0, evitadas: 0, rupturas: 0 }; });
+    rows.forEach((r) => {
+      [by[r.curva], by.TOTAL].forEach((o) => {
+        if (!o) return;
+        o.n++; o.plan += r.planejada; o.comp += r.comprada;
+        if (r.temRec) { o.recebidos++; o.rec += r.recebida; o.recComp += r.comprada; if (r.status === 'NO PRAZO') o.noPrazo++; }
+        if (r.status === 'ATRASADO' || r.status === 'COM ATRASO') o.atrasados++;
+        if (r.evitada) o.evitadas++;
+        if (r.ruptura_registrada === 'S') o.rupturas++;
+      });
+    });
+    Object.values(by).forEach((o) => {
+      o.execucao = o.plan ? o.comp / o.plan : 0;           // comprado ÷ planejado
+      o.recebimento = o.recComp ? o.rec / o.recComp : 0;   // recebido ÷ comprado (pedidos já recebidos)
+      o.pontualidade = o.recebidos ? o.noPrazo / o.recebidos : 0;
+    });
+    return { rows, by };
+  }
+
+  return { num, parseCSV, normSkus, classifyABC, similarPairs, adjacency, pairKey, planRow, optimize, pedidoOtimizado, porFornecedor, acuracidade, historicoAcuracidade, monitorPedidos };
+})();
+/* ===== ENGINE:END ===== */
+
+/* ===== APP (interface) ===== */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const f = {
+  brl: (v) => (v < 0 ? '-' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  brl0: (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR'),
+  int: (v) => Math.round(v).toLocaleString('pt-BR'),
+  pct: (v) => (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%',
+  dec: (v, n = 1) => (Number.isFinite(v) ? v.toLocaleString('pt-BR', { minimumFractionDigits: n, maximumFractionDigits: n }) : '—'),
+  data: (s) => (s ? s.split('-').reverse().join('/') : '—'),
+};
+const STORE = 'buymetrics-prototipo-v1';
+const DEFAULTS = { prazo: 7, seguranca: 7, semanas: 3, base: 'contado', curvas: { A: true, B: false, C: false }, minScore: 0.45, incluirPend: false, cutA: 0.8, cutB: 0.95 };
+const S = { data: JSON.parse(JSON.stringify(DEMO)), fonte: 'Dados fictícios de exemplo', tab: 'visao', p: JSON.parse(JSON.stringify(DEFAULTS)), ov: { valid: {}, pedidos: [], receb: {} }, ref: DEMO.referencia, fsim: { cat: '', min: 0.45, status: '', q: '' }, fplano: { bloco: 'A', curva: '', forn: '', q: '' }, D: null };
+
+function loadStore() { try { const raw = localStorage.getItem(STORE); if (raw) { const o = JSON.parse(raw); if (o.p) S.p = { ...S.p, ...o.p, curvas: { ...S.p.curvas, ...(o.p.curvas || {}) } }; if (o.ov) S.ov = { valid: o.ov.valid || {}, pedidos: o.ov.pedidos || [], receb: o.ov.receb || {} }; } } catch (e) { /* sem armazenamento: segue com padrões */ } }
+function saveStore() { try { localStorage.setItem(STORE, JSON.stringify({ p: S.p, ov: S.ov })); } catch (e) { /* ignora */ } }
+
+function recalc() {
+  const d = S.data, p = S.p;
+  const skus = d.skus; const skuMap = new Map(skus.map((s) => [s.sku, s]));
+  const abc = BM.classifyABC(skus, p.cutA, p.cutB);
+  const curvaOf = (sku) => (abc.map[sku] ? abc.map[sku].curva : null);
+  // contagens: último snapshot
+  const datas = [...new Set(d.contagens.map((r) => r.data))].sort();
+  const ultima = datas[datas.length - 1];
+  const snapRows = d.contagens.filter((r) => r.data === ultima).map((r) => ({ sku: r.sku, sis: BM.num(r.estoque_sistema), cont: BM.num(r.estoque_contado) }));
+  const snap = new Map(snapRows.map((r) => [r.sku, r]));
+  const cnt = d.contagens.map((r) => ({ data: r.data, sku: r.sku, sis: BM.num(r.estoque_sistema), cont: BM.num(r.estoque_contado) }));
+  // pares e validações
+  const pairs = BM.similarPairs(skus, p.minScore);
+  const validKeys = new Set(); d.validacoes.forEach((v) => { if (v.status === 'VALIDADO') validKeys.add(BM.pairKey(v.sku_a, v.sku_b)); });
+  Object.entries(S.ov.valid).forEach(([k, st]) => { if (st === 'VALIDADO') validKeys.add(k); else validKeys.delete(k); });
+  const isValid = (a, b) => validKeys.has(BM.pairKey(a, b));
+  const validList = [...validKeys].map((k) => { const [a, b] = k.split('|'); return { a, b, score: 1 }; }).filter((x) => skuMap.has(x.a) && skuMap.has(x.b));
+  const pendList = pairs.filter((x) => !isValid(x.a, x.b));
+  const adjV = BM.adjacency(validList);
+  const adjAll = BM.adjacency([...validList, ...pendList]);
+  // plano
+  const rowsAll = skus.map((s) => BM.planRow(s, snap.get(s.sku), curvaOf(s.sku), p));
+  const rowMap = new Map(rowsAll.map((r) => [r.sku, r]));
+  const plano = rowsAll.filter((r) => r.total > 0);
+  const rowsOpt = plano.filter((r) => p.curvas[r.curva]);
+  const aV = BM.optimize(rowsOpt, rowMap, adjV, p);
+  const aAll = BM.optimize(rowsOpt, rowMap, adjAll, p);
+  const sum = (a) => a.reduce((t, x) => t + x.economia, 0);
+  const acoes = (p.incluirPend ? aAll : aV).map((a) => ({ ...a, validado: isValid(a.origem.sku, a.destino.sku) }));
+  const otim = BM.pedidoOtimizado(plano, rowMap, acoes);
+  const baseTotal = plano.reduce((t, r) => t + r.valor, 0);
+  const econConf = p.incluirPend ? acoes.filter((a) => a.validado).reduce((t, a) => t + a.economia, 0) : sum(aV);
+  const potencial = Math.max(0, sum(aAll) - sum(aV));
+  const acc = BM.acuracidade(snapRows, curvaOf, (sku) => (skuMap.get(sku) || {}).custo);
+  const hist = BM.historicoAcuracidade(cnt, curvaOf);
+  const pedidos = [...d.pedidos, ...S.ov.pedidos].map((x) => (S.ov.receb[x.pedido_id] ? { ...x, ...S.ov.receb[x.pedido_id] } : x));
+  const mon = BM.monitorPedidos(pedidos, curvaOf, S.ref);
+  S.D = { skus, skuMap, abc, curvaOf, datas, ultima, snapRows, snap, pairs, isValid, validList, pendList, rowsAll, rowMap, plano, rowsOpt, acoes, otim, baseTotal, econConf, potencial, acc, hist, mon, fornecedores: BM.porFornecedor(plano, otim), pedidos };
+}
+
+/* ---------- gráficos SVG ---------- */
+const sv = (s) => `style="${s}"`;
+function paretoSVG(list, cutA, cutB) {
+  const W = 640, H = 250, L = 46, R = 12, T = 12, B = 34, n = list.length || 1;
+  const x = (i) => L + (i / Math.max(1, n - 1)) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
+  let g = '';
+  [0, .25, .5, .75, 1].forEach((v) => { g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" ${sv('stroke:var(--line)')}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" ${sv('fill:var(--muted);font-size:11px')}>${Math.round(v * 100)}%</text>`; });
+  [[cutA, 'A'], [cutB, 'B']].forEach(([c, l]) => { g += `<line x1="${L}" x2="${W - R}" y1="${y(c)}" y2="${y(c)}" stroke-dasharray="4 4" ${sv('stroke:var(--muted)')}/><text x="${L + 6}" y="${y(c) - 4}" text-anchor="start" ${sv('fill:var(--muted);font-size:11px')}>corte ${l}: ${Math.round(c * 100)}%</text>`; });
+  ['A', 'B', 'C'].forEach((c) => {
+    const pts = list.map((r, i) => [i, r]).filter(([, r]) => r.curva === c);
+    if (!pts.length) return;
+    const first = pts[0][0], last = pts[pts.length - 1][0];
+    const seg = list.slice(Math.max(0, first - 1), last + 1).map((r, k) => `${x(Math.max(0, first - 1) + k).toFixed(1)},${y(r.acum).toFixed(1)}`).join(' ');
+    g += `<polyline points="${seg}" fill="none" stroke-width="3" stroke-linejoin="round" ${sv(`stroke:var(--ser${c})`)}/>`;
+  });
+  g += `<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" ${sv('fill:var(--muted);font-size:11px')}>SKUs ordenados por receita (maior → menor)</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de Pareto da receita acumulada por SKU, com cortes das curvas A e B">${g}</svg>`;
+}
+function barsSVG(groups, series, o = {}) {
+  const W = 640, H = o.h || 240, L = o.l || 50, R = 10, T = 14, B = 44, fmt = o.fmt || ((v) => f.pct(v));
+  const max = o.max || Math.max(...series.flatMap((s) => s.values), 1e-9) * 1.1;
+  const gw = (W - L - R) / groups.length, bw = Math.min(46, (gw * 0.7) / series.length);
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = (max / 4) * i; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" ${sv('stroke:var(--line)')}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" ${sv('fill:var(--muted);font-size:11px')}>${(o.ticks || fmt)(v)}</text>`; }
+  groups.forEach((gr, gi) => {
+    const x0 = L + gi * gw + (gw - bw * series.length) / 2;
+    series.forEach((s, si) => {
+      const v = s.values[gi] || 0, bx = x0 + si * bw;
+      g += `<rect x="${bx}" y="${y(v)}" width="${bw - 3}" height="${Math.max(0, H - B - y(v))}" rx="3" ${sv(`fill:${s.color}`)}><title>${esc(gr)} · ${esc(s.name)}: ${fmt(v)}</title></rect>`;
+      if (o.labels !== false && gw > 70) g += `<text x="${bx + (bw - 3) / 2}" y="${y(v) - 4}" text-anchor="middle" ${sv('fill:var(--text);font-size:10px')}>${fmt(v)}</text>`;
+    });
+    g += `<text x="${L + gi * gw + gw / 2}" y="${H - B + 16}" text-anchor="middle" ${sv('fill:var(--muted);font-size:11px')}>${esc(String(gr).length > 14 ? String(gr).slice(0, 13) + '…' : gr)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || 'Gráfico de barras')}">${g}</svg>`;
+}
+function linesSVG(xs, series) {
+  const W = 640, H = 240, L = 46, R = 14, T = 14, B = 34;
+  const x = (i) => L + (xs.length < 2 ? (W - L - R) / 2 : (i / (xs.length - 1)) * (W - L - R)), y = (v) => T + (1 - v) * (H - T - B);
+  let g = '';
+  [0, .25, .5, .75, 1].forEach((v) => { g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" ${sv('stroke:var(--line)')}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" ${sv('fill:var(--muted);font-size:11px')}>${Math.round(v * 100)}%</text>`; });
+  xs.forEach((lab, i) => { g += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" ${sv('fill:var(--muted);font-size:11px')}>${esc(lab)}</text>`; });
+  series.forEach((s) => {
+    g += `<polyline fill="none" stroke-width="3" stroke-linejoin="round" points="${s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" ${sv(`stroke:${s.color}`)}/>`;
+    s.values.forEach((v, i) => { g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" ${sv(`fill:${s.color}`)}><title>${esc(s.name)} · ${esc(xs[i])}: ${f.pct(v)}</title></circle>`; });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução da acuracidade exata por curva ao longo das contagens">${g}</svg>`;
+}
+const legend = (items) => `<div class="legend">${items.map((i) => `<span><i style="background:${i.color}"></i>${esc(i.name)}</span>`).join('')}</div>`;
+const tag = (c) => `<span class="tag ${c}">${esc(c)}</span>`;
+const kpi = (lab, val, note = '', cls = '') => `<div class="card kpi ${cls}"><div class="lab">${esc(lab)}</div><div class="val">${val}</div><div class="note">${note}</div></div>`;
+const table = (cols, rows, empty = 'Nada para mostrar com os filtros atuais.') => rows.length
+  ? `<div class="tablewrap"><table><thead><tr>${cols.map((c) => `<th class="${c.r ? 'r' : ''} ${c.cls || ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td class="${c.r ? 'r' : ''} ${c.cls || ''}">${c.v(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  : `<div class="panel muted">${empty}</div>`;
+
+/* ---------- telas ---------- */
+const TABS = [['visao', 'Visão geral'], ['abc', 'Curva ABC'], ['plano', 'Plano e otimização'], ['sim', 'Similares'], ['mon', 'Monitor de acuracidade'], ['dados', 'Dados']];
+
+function vVisao() {
+  const D = S.D, A = D.abc.list.filter((x) => x.curva === 'A'), shareA = A.reduce((t, x) => t + x.share, 0);
+  const m = D.mon.by.A, ac = D.acc.A;
+  const divA = D.rowsAll.filter((r) => r.curva === 'A' && r.divergente).length;
+  const pendA = D.pendList.filter((x) => D.curvaOf(x.a) === 'A' || D.curvaOf(x.b) === 'A').length;
+  return `<h2>Visão geral</h2>
+  <p class="lead">Fluxo do protótipo: classificar os SKUs em curva ABC → gerar o plano de compras → otimizar os pedidos da Curva A com similares validados → monitorar pedidos e acuracidade por curva.</p>
+  <div class="grid">
+    ${kpi('SKUs no cadastro', f.int(D.skus.length), `${f.int(D.plano.length)} entram no plano de ${S.p.semanas} semanas`)}
+    ${kpi('Curva A', f.int(A.length) + ' SKUs', `${f.pct(shareA)} da receita (28 dias)`)}
+    ${kpi('Plano base', f.brl0(D.baseTotal), `${f.int(D.plano.reduce((t, r) => t + r.total, 0))} peças · custo cadastrado`)}
+    ${kpi('Economia confirmável', f.brl0(D.econConf), D.baseTotal ? `${f.pct(D.econConf / D.baseTotal)} do plano · só pares validados` : '', 'good')}
+    ${kpi('Potencial pendente', f.brl0(D.potencial), 'depende de validação técnica dos pares', 'warn')}
+    ${kpi('Acuracidade exata · A', f.pct(ac.pExata), `com tolerância de 1 un: ${f.pct(ac.pTol1)}`)}
+    ${kpi('Pontualidade · A', f.pct(m.pontualidade), `${f.int(m.recebidos)} pedidos recebidos de ${f.int(m.n)}`)}
+  </div>
+  <h3>Quatro pilares</h3>
+  <div class="grid">
+    ${kpi('1. Acuracidade e saúde do estoque', f.pct(D.acc.TOTAL.pExata), `exata · tolerância de 1 un: ${f.pct(D.acc.TOTAL.pTol1)} · ${f.int(D.acc.TOTAL.negativos)} SKUs com saldo negativo`)}
+    ${kpi('2. Antecipação de rupturas', f.int(D.rowsAll.filter((r) => r.urgente).length), 'SKUs com cobertura menor que o prazo de reposição', 'warn')}
+    ${kpi('3. Similares e fornecedores', f.int(D.validList.length), `pares validados · ${f.int(D.pendList.length)} pendentes · ${f.brl0(D.econConf)} de economia confirmável`)}
+    ${kpi('4. Rupturas registradas', f.int(D.mon.by.TOTAL.rupturas), 'eventos nos pedidos monitorados')}
+  </div>
+  <h3>Pontos de atenção</h3>
+  ${divA ? `<div class="alert bad"><b>${f.int(divA)} SKUs da Curva A</b> com saldo divergente na última contagem (mais de 1 un). Confirmar o saldo antes de comprar. <button class="btn ghost small" data-tab="plano">Ver no plano</button></div>` : ''}
+  ${pendA ? `<div class="alert"><b>${f.int(pendA)} pares</b> envolvendo Curva A aguardam validação técnica; o potencial de economia é de <b>${f.brl0(D.potencial)}</b>. <button class="btn ghost small" data-tab="sim">Validar pares</button></div>` : ''}
+  ${D.mon.by.TOTAL.atrasados ? `<div class="alert"><b>${f.int(D.mon.by.TOTAL.atrasados)} pedidos</b> atrasados ou recebidos com atraso. <button class="btn ghost small" data-tab="mon">Abrir o monitor</button></div>` : ''}
+  <div class="alert info">Contagem de referência: <b>${f.data(D.ultima)}</b> · data do plano: <b>${f.data(S.ref)}</b> · prazo ${S.p.prazo} dias + segurança ${S.p.seguranca} dias.</div>`;
+}
+
+function vABC() {
+  const D = S.D, p = S.p, A = D.abc.list.filter((x) => x.curva === 'A');
+  const cnt = (c) => D.abc.list.filter((x) => x.curva === c);
+  const cur = (c) => cnt(c).reduce((t, x) => t + x.share, 0);
+  return `<h2>Curva ABC</h2>
+  <p class="lead">Classificação por receita dos últimos 28 dias (vendas × preço). A curva A reúne os SKUs que somam até o corte de ${Math.round(p.cutA * 100)}% da receita; é nela que a otimização por similares atua.</p>
+  <div class="panel params">
+    <label>Corte da curva A (%)<input type="number" id="cutA" min="50" max="95" step="1" value="${Math.round(p.cutA * 100)}"></label>
+    <label>Corte da curva B (%)<input type="number" id="cutB" min="80" max="99" step="1" value="${Math.round(p.cutB * 100)}"></label>
+    <button class="btn ghost" data-act="resetcortes">Padrão 80/95</button>
+  </div>
+  <div class="grid">
+    ${['A', 'B', 'C'].map((c) => kpi('Curva ' + c, f.int(cnt(c).length) + ' SKUs', f.pct(cur(c)) + ' da receita')).join('')}
+  </div>
+  <div class="card" style="max-width:820px">${paretoSVG(D.abc.list, p.cutA, p.cutB)}${legend([{ name: 'Curva A', color: 'var(--serA)' }, { name: 'Curva B', color: 'var(--serB)' }, { name: 'Curva C', color: 'var(--serC)' }])}</div>
+  <h3>SKUs da Curva A</h3>
+  ${table([
+    { h: '#', v: (r) => r.rank, r: 1 }, { h: 'SKU', v: (r) => esc(r.sku) },
+    { h: 'Descrição', cls: 'desc', v: (r) => esc(D.skuMap.get(r.sku).descricao) }, { h: 'Fornecedor', v: (r) => esc(D.skuMap.get(r.sku).fornecedor) },
+    { h: 'Vendas 28d', v: (r) => f.int(D.skuMap.get(r.sku).vendas_28d), r: 1 }, { h: 'Receita', v: (r) => f.brl0(r.receita), r: 1 },
+    { h: '% receita', v: (r) => f.pct(r.share), r: 1 }, { h: '% acumulado', v: (r) => f.pct(r.acum), r: 1 },
+  ], A)}`;
+}
+
+function vPlano() {
+  const D = S.D, p = S.p;
+  const acoes = D.acoes.slice().sort((a, b) => b.economia - a.economia);
+  const econ = acoes.reduce((t, a) => t + a.economia, 0), otimTot = D.otim.reduce((t, l) => t + l.valor, 0);
+  const divOpt = D.rowsOpt.filter((r) => r.divergente).length;
+  const fp = S.fplano, blA = D.plano.filter((r) => r.bloco === 'A'), blB = D.plano.filter((r) => r.bloco === 'B');
+  const listaPlano = D.plano.filter((r) => r.bloco === fp.bloco && (!fp.curva || r.curva === fp.curva) && (!fp.forn || r.fornecedor === fp.forn) && (!fp.q || (r.sku + ' ' + r.descricao).toLowerCase().includes(fp.q.toLowerCase()))).sort((a, b) => b.valor - a.valor);
+  return `<h2>Plano de compras e otimização por similares</h2>
+  <p class="lead">Meta acumulada por semana = demanda diária × (7 × semana + prazo + segurança); a compra é a meta menos o saldo. Depois, os SKUs das curvas escolhidas buscam similares <b>validados</b> para (1) usar excedente de estoque ou (2) comprar o equivalente mais barato.</p>
+  <div class="panel params">
+    <label>Data do plano<input type="date" id="ref" value="${esc(S.ref)}"></label>
+    <label>Prazo de reposição (dias)<input type="number" id="prazo" min="0" max="60" value="${p.prazo}"></label>
+    <label>Estoque de segurança (dias)<input type="number" id="seguranca" min="0" max="60" value="${p.seguranca}"></label>
+    <label>Base do saldo<select id="base"><option value="contado" ${p.base === 'contado' ? 'selected' : ''}>Estoque contado</option><option value="sistema" ${p.base === 'sistema' ? 'selected' : ''}>Estoque do sistema</option></select></label>
+    <label>Similaridade mínima<input type="number" id="minScore" min="0" max="1" step="0.05" value="${p.minScore}"></label>
+    <label class="chk"><input type="checkbox" data-curva="A" ${p.curvas.A ? 'checked' : ''}>Curva A</label>
+    <label class="chk"><input type="checkbox" data-curva="B" ${p.curvas.B ? 'checked' : ''}>Curva B</label>
+    <label class="chk"><input type="checkbox" data-curva="C" ${p.curvas.C ? 'checked' : ''}>Curva C</label>
+    <label class="chk"><input type="checkbox" id="incluirPend" ${p.incluirPend ? 'checked' : ''}>Simular com pares pendentes</label>
+  </div>
+  <div class="grid">
+    ${kpi('Plano base', f.brl0(D.baseTotal), `${f.int(D.plano.length)} SKUs · ${f.int(D.plano.reduce((t, r) => t + r.total, 0))} peças`)}
+    ${kpi('Pedido otimizado', f.brl0(otimTot), `${f.int(D.otim.reduce((t, l) => t + l.qtd, 0))} peças`)}
+    ${kpi('Economia', f.brl0(econ), D.baseTotal ? f.pct(econ / D.baseTotal) + ' do plano' : '', 'good')}
+    ${kpi('Potencial pendente', f.brl0(D.potencial), 'pares sem validação técnica', 'warn')}
+    ${kpi('Ações', f.int(acoes.length), `${f.int(acoes.filter((a) => a.tipo === 'SUBSTITUIR').length)} substituições · ${f.int(acoes.filter((a) => a.tipo === 'USAR EXCEDENTE').length)} usos de excedente`)}
+  </div>
+  ${p.incluirPend ? '<div class="alert">Simulação com pares <b>pendentes</b>: as linhas marcadas PENDENTE não são economia confirmável até a validação técnica.</div>' : ''}
+  ${divOpt ? `<div class="alert bad"><b>${f.int(divOpt)} SKUs</b> do plano otimizado têm contagem divergente do sistema: confirmar o saldo antes de emitir o pedido.</div>` : ''}
+  <h3>Ações de otimização</h3>
+  ${table([
+    { h: 'Curva', v: (a) => tag(a.origem.curva) }, { h: 'SKU origem', v: (a) => esc(a.origem.sku) },
+    { h: 'Descrição', cls: 'desc', v: (a) => esc(a.origem.descricao) }, { h: 'Ação', v: (a) => esc(a.tipo) },
+    { h: 'SKU destino', v: (a) => esc(a.destino.sku) }, { h: 'Fornecedor origem → destino', v: (a) => esc(a.origem.fornecedor) + ' → ' + esc(a.destino.fornecedor) },
+    { h: 'Qtd', v: (a) => f.int(a.qtd), r: 1 }, { h: 'Custo un. origem', v: (a) => f.brl(a.origem.custo), r: 1 },
+    { h: a0(), v: (a) => (a.tipo === 'SUBSTITUIR' ? f.brl(a.destino.custo) : '<span class="muted">estoque existente</span>'), r: 1 },
+    { h: 'Economia', v: (a) => '<b>' + f.brl(a.economia) + '</b>', r: 1 },
+    { h: 'Status', v: (a) => (a.validado ? '<span class="tag ok">VALIDADO</span>' : '<span class="tag pend">PENDENTE</span>') },
+    { h: 'Saldo', v: (a) => (a.origem.divergente ? '<span class="tag bad">CONFIRMAR SALDO</span>' : '<span class="tag ok">OK</span>') },
+  ], acoes, 'Nenhuma ação: não há similares validados com excedente ou custo menor para as curvas selecionadas.')}
+  <h3>Pedido por fornecedor: base × otimizado</h3>
+  <div class="two">
+    <div class="card">${barsSVG(D.fornecedores.map((x) => x.fornecedor), [{ name: 'Plano base', color: 'var(--serC)', values: D.fornecedores.map((x) => x.base) }, { name: 'Otimizado', color: 'var(--serA)', values: D.fornecedores.map((x) => x.otim) }], { fmt: (v) => (v >= 1e6 ? f.dec(v / 1e6, 2) + ' mi' : f.int(v / 1e3) + ' mil'), aria: 'Valor do pedido por fornecedor, plano base e otimizado' })}${legend([{ name: 'Plano base', color: 'var(--serC)' }, { name: 'Otimizado', color: 'var(--serA)' }])}</div>
+    ${table([
+      { h: 'Fornecedor', v: (x) => esc(x.fornecedor) }, { h: 'Peças base', v: (x) => f.int(x.qBase), r: 1 }, { h: 'Peças otim.', v: (x) => f.int(x.qOtim), r: 1 },
+      { h: 'Valor base', v: (x) => f.brl0(x.base), r: 1 }, { h: 'Valor otim.', v: (x) => f.brl0(x.otim), r: 1 }, { h: 'Variação', v: (x) => f.brl0(x.otim - x.base), r: 1 },
+    ], D.fornecedores)}
+  </div>
+  <div class="panel params"><button class="btn" data-act="exppedido">Exportar pedido otimizado (CSV)</button><button class="btn ghost" data-act="registrar">Registrar o pedido no monitor</button><span class="muted small">O pedido registrado passa a ser acompanhado na aba Monitor.</span></div>
+  <h3>Plano de ${p.semanas} semanas</h3>
+  <div class="grid">
+    ${kpi('Bloco A: fundamentado', f.int(blA.length) + ' SKUs', `${f.brl0(blA.reduce((t, r) => t + r.valor, 0))} a custo cadastrado · saldo confiável`)}
+    ${kpi('Bloco B: depende de validação', f.int(blB.length) + ' SKUs', `${f.brl0(blB.reduce((t, r) => t + r.valor, 0))} · contagem divergente ou saldo negativo`, 'warn')}
+  </div>
+  <div class="panel params">
+    <label class="chk"><button class="btn small ${fp.bloco === 'A' ? '' : 'ghost'}" data-bloco="A">Bloco A (${blA.length})</button></label>
+    <label class="chk"><button class="btn small ${fp.bloco === 'B' ? '' : 'ghost'}" data-bloco="B">Bloco B (${blB.length})</button></label>
+    <label>Curva<select id="pcurva"><option value="">Todas</option>${['A', 'B', 'C'].map((c) => `<option ${fp.curva === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <label>Fornecedor<select id="pforn"><option value="">Todos</option>${[...new Set(D.plano.map((r) => r.fornecedor))].sort().map((x) => `<option ${fp.forn === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+    <label>SKU ou descrição<input type="text" id="pq" value="${esc(fp.q)}"></label>
+  </div>
+  ${table([
+    { h: 'Curva', v: (r) => tag(r.curva) }, { h: 'SKU', v: (r) => esc(r.sku) }, { h: 'Descrição', cls: 'desc', v: (r) => esc(r.descricao) }, { h: 'Fornecedor', v: (r) => esc(r.fornecedor) },
+    { h: 'Saldo', v: (r) => f.int(r.S), r: 1 }, { h: 'Cobertura (dias)', v: (r) => f.dec(r.cobertura), r: 1 },
+    ...Array.from({ length: p.semanas }, (_, i) => ({ h: 'Sem. ' + (i + 1), v: (r) => f.int(r.sem[i]), r: 1 })),
+    { h: 'Total', v: (r) => '<b>' + f.int(r.total) + '</b>', r: 1 }, { h: 'Valor', v: (r) => f.brl0(r.valor), r: 1 },
+    { h: 'Alerta', v: (r) => (r.urgente ? '<span class="tag bad">URGENTE</span> ' : '') + (r.divergente ? '<span class="tag pend">CONTAR</span>' : '') + (r.negativo ? ' <span class="tag bad">SALDO NEGATIVO</span>' : '') },
+  ], listaPlano.slice(0, 150), 'Nenhum SKU com esses filtros.')}
+  <p class="muted small">Mostrando até 150 linhas por valor. URGENTE: cobertura menor que o prazo de reposição. CONTAR: sistema e contagem diferem em mais de 1 unidade. Bloco B não deve virar pedido sem confirmar o saldo.</p>`;
+}
+const a0 = () => 'Custo un. destino';
+
+function vSim() {
+  const D = S.D, q = S.fsim;
+  const cats = [...new Set(D.skus.map((s) => s.categoria))].sort();
+  const rows = BM.similarPairs(D.skus, Math.max(0, q.min)).filter((x) => {
+    const A = D.skuMap.get(x.a), B = D.skuMap.get(x.b); const val = D.isValid(x.a, x.b);
+    if (q.cat && A.categoria !== q.cat) return false;
+    if (q.status === 'V' && !val) return false; if (q.status === 'P' && val) return false;
+    if (q.q && !(x.a + ' ' + x.b + ' ' + A.descricao + ' ' + B.descricao).toLowerCase().includes(q.q.toLowerCase())) return false;
+    return true;
+  });
+  const nVal = rows.filter((x) => D.isValid(x.a, x.b)).length;
+  return `<h2>Similares</h2>
+  <div class="alert info">A sugestão usa OEM e motor do cadastro. <b>Semelhança de descrição não comprova equivalência técnica</b>: todo par fica PENDENTE até a validação técnica. Marque como validado apenas o que foi conferido; a escolha fica salva neste navegador.</div>
+  <div class="panel params">
+    <label>Categoria<select id="fcat"><option value="">Todas</option>${cats.map((c) => `<option ${q.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+    <label>Similaridade mínima<input type="number" id="fmin" min="0" max="1" step="0.05" value="${q.min}"></label>
+    <label>Status<select id="fstatus"><option value="">Todos</option><option value="V" ${q.status === 'V' ? 'selected' : ''}>Validados</option><option value="P" ${q.status === 'P' ? 'selected' : ''}>Pendentes</option></select></label>
+    <label>Buscar<input type="text" id="fq" value="${esc(q.q)}" placeholder="SKU ou descrição"></label>
+  </div>
+  <p class="muted small">${f.int(rows.length)} pares · ${f.int(nVal)} validados · ${f.int(rows.length - nVal)} pendentes</p>
+  ${table([
+    { h: 'Status', v: (x) => (D.isValid(x.a, x.b) ? '<span class="tag ok">VALIDADO</span>' : '<span class="tag pend">VALIDAÇÃO TÉCNICA NECESSÁRIA</span>') },
+    { h: 'Score', v: (x) => f.dec(x.score, 2), r: 1 },
+    { h: 'SKU A', v: (x) => esc(x.a) + ' ' + tag(D.curvaOf(x.a)) }, { h: 'Descrição A', cls: 'desc', v: (x) => esc(D.skuMap.get(x.a).descricao) },
+    { h: 'Custo A', v: (x) => f.brl(D.skuMap.get(x.a).custo), r: 1 },
+    { h: 'SKU B', v: (x) => esc(x.b) + ' ' + tag(D.curvaOf(x.b)) }, { h: 'Descrição B', cls: 'desc', v: (x) => esc(D.skuMap.get(x.b).descricao) },
+    { h: 'Custo B', v: (x) => f.brl(D.skuMap.get(x.b).custo), r: 1 },
+    { h: 'Motivo', v: (x) => 'OEM em comum: ' + esc(x.oemComum.join(', ')) + (x.motorIgual ? '; mesmo motor' : '') },
+    { h: 'Ação', v: (x) => `<button class="btn small ${D.isValid(x.a, x.b) ? 'ghost' : ''}" data-pair="${esc(BM.pairKey(x.a, x.b))}" data-val="${D.isValid(x.a, x.b) ? 'PENDENTE' : 'VALIDADO'}">${D.isValid(x.a, x.b) ? 'Desfazer' : 'Validar'}</button>` },
+  ], rows.slice(0, 300))}
+  ${rows.length > 300 ? '<p class="muted small">Mostrando os 300 primeiros pares.</p>' : ''}`;
+}
+
+function vMon() {
+  const D = S.D, ac = D.acc, mon = D.mon;
+  const open = mon.rows.filter((r) => !r.temRec);
+  const hx = D.hist.map((h) => f.data(h.data).slice(0, 5));
+  const stCls = { 'NO PRAZO': 'ok', 'EM ABERTO': 'pend', 'COM ATRASO': 'pend', 'ATRASADO': 'bad', 'PARCIAL': 'pend' };
+  return `<h2>Monitor de acuracidade</h2>
+  <p class="lead">Acompanha o pedido e a qualidade do dado que o sustenta. Acuracidade do estoque: sistema × contagem, por curva. Acuracidade do pedido: comprado ÷ planejado, recebido ÷ comprado e pontualidade.</p>
+  <h3>1. Acuracidade do estoque por curva (contagem de ${f.data(D.ultima)})</h3>
+  <div class="two">
+    <div class="card">${barsSVG(['Curva A', 'Curva B', 'Curva C', 'Total'], [{ name: 'Exata', color: 'var(--serA)', values: ['A', 'B', 'C', 'TOTAL'].map((c) => ac[c].pExata) }, { name: 'Tolerância 1 un', color: 'var(--serB)', values: ['A', 'B', 'C', 'TOTAL'].map((c) => ac[c].pTol1) }], { max: 1, aria: 'Acuracidade exata e com tolerância de 1 unidade por curva' })}${legend([{ name: 'Exata', color: 'var(--serA)' }, { name: 'Tolerância de 1 un', color: 'var(--serB)' }])}</div>
+    <div class="card">${linesSVG(hx, ['A', 'B', 'C'].map((c) => ({ name: 'Curva ' + c, color: `var(--ser${c})`, values: D.hist.map((h) => h.acc[c].pExata) })))}${legend([{ name: 'Curva A', color: 'var(--serA)' }, { name: 'Curva B', color: 'var(--serB)' }, { name: 'Curva C', color: 'var(--serC)' }])}<div class="muted small">Acuracidade exata por contagem (curva atual de cada SKU).</div></div>
+  </div>
+  ${table([
+    { h: 'Curva', v: (c) => (c === 'TOTAL' ? '<b>Total</b>' : tag(c)) }, { h: 'SKUs contados', v: (c) => f.int(ac[c].n), r: 1 },
+    { h: 'Exata', v: (c) => f.pct(ac[c].pExata), r: 1 }, { h: 'Tolerância 1 un', v: (c) => f.pct(ac[c].pTol1), r: 1 },
+    { h: 'Saldo negativo no sistema', v: (c) => f.int(ac[c].negativos), r: 1 }, { h: 'Divergência (R$)', v: (c) => f.brl0(ac[c].divRS), r: 1 },
+  ], ['A', 'B', 'C', 'TOTAL'])}
+  <h3>2. Pedidos monitorados por curva</h3>
+  <div class="grid">
+    ${['A', 'B', 'C'].map((c) => { const m = mon.by[c]; return `<div class="card kpi"><div class="lab">Curva ${c}</div><div class="note" style="margin-top:6px">Execução do plano: <b>${f.pct(m.execucao)}</b></div><div class="note">Recebido ÷ comprado: <b>${f.pct(m.recebimento)}</b></div><div class="note">Pontualidade: <b>${f.pct(m.pontualidade)}</b></div><div class="note">Rupturas evitadas (com evidência): <b>${f.int(m.evitadas)}</b> · rupturas registradas: <b>${f.int(m.rupturas)}</b></div></div>`; }).join('')}
+  </div>
+  <div class="alert info">Ruptura evitada só conta com evidência: compra feita + recebimento até a ruptura prevista + nenhuma ruptura registrada.</div>
+  <div class="panel params">
+    <label>SKU<select id="nSku">${D.plano.slice().sort((a, b) => a.sku.localeCompare(b.sku)).map((r) => `<option value="${esc(r.sku)}">${esc(r.sku)} (${esc(r.curva)})</option>`).join('')}</select></label>
+    <label>Qtd planejada<input type="number" id="nPlan" min="0" value="0"></label>
+    <label>Qtd comprada<input type="number" id="nComp" min="0" value="0"></label>
+    <label>Data do pedido<input type="date" id="nData" value="${esc(S.ref)}"></label>
+    <button class="btn" data-act="novopedido">Registrar pedido</button>
+  </div>
+  ${table([
+    { h: 'Pedido', v: (r) => esc(r.pedido_id) }, { h: 'Curva', v: (r) => tag(r.curva) }, { h: 'SKU', v: (r) => esc(r.sku) },
+    { h: 'Data', v: (r) => f.data(r.data_pedido) }, { h: 'Planejada', v: (r) => f.int(r.planejada), r: 1 }, { h: 'Comprada', v: (r) => f.int(r.comprada), r: 1 },
+    { h: 'Recebida', v: (r) => (r.temRec ? f.int(r.recebida) : '—'), r: 1 }, { h: 'Prevista', v: (r) => f.data(r.data_prevista) }, { h: 'Recebimento', v: (r) => f.data(r.data_recebimento) },
+    { h: 'Atraso (dias)', v: (r) => (r.atraso > 0 ? r.atraso : '—'), r: 1 },
+    { h: 'Status', v: (r) => `<span class="tag ${stCls[r.status]}">${esc(r.status)}</span>` }, { h: 'Ruptura evitada', v: (r) => (r.evitada ? '<span class="tag ok">SIM</span>' : '—') },
+  ], mon.rows.slice().sort((a, b) => (a.temRec - b.temRec) || b.data_pedido.localeCompare(a.data_pedido)))}
+  <h3>Registrar recebimento (pedidos em aberto ou atrasados)</h3>
+  ${open.length ? table([
+    { h: 'Pedido', v: (r) => esc(r.pedido_id) }, { h: 'SKU', v: (r) => esc(r.sku) }, { h: 'Comprada', v: (r) => f.int(r.comprada), r: 1 }, { h: 'Prevista', v: (r) => f.data(r.data_prevista) },
+    { h: 'Qtd recebida', v: (r) => `<input type="number" min="0" id="rq-${esc(r.pedido_id)}" value="${r.comprada}">` },
+    { h: 'Data do recebimento', v: (r) => `<input type="date" id="rd-${esc(r.pedido_id)}" value="${esc(S.ref)}">` },
+    { h: '', v: (r) => `<button class="btn small" data-rec="${esc(r.pedido_id)}">Registrar</button>` },
+  ], open) : '<div class="panel muted">Nenhum pedido em aberto.</div>'}`;
+}
+
+function vDados() {
+  const D = S.D;
+  return `<h2>Dados</h2>
+  <p class="lead">Fonte atual: <b>${esc(S.fonte)}</b> · ${f.int(D.skus.length)} SKUs · ${f.int(S.data.contagens.length)} linhas de contagem · ${f.int(D.pedidos.length)} pedidos.</p>
+  <div class="alert info"><b>Privacidade:</b> os arquivos são lidos apenas no seu navegador. Não suba custos, margens ou bases reais da empresa para um repositório público; use a pasta <code>dados_reais/</code>, que o <code>.gitignore</code> ignora.</div>
+  <div class="panel params">
+    <label>skus.csv (obrigatório)<input type="file" id="fSkus" accept=".csv,text/csv"></label>
+    <label>contagens.csv<input type="file" id="fCont" accept=".csv,text/csv"></label>
+    <label>validacoes.csv<input type="file" id="fVal" accept=".csv,text/csv"></label>
+    <label>pedidos.csv<input type="file" id="fPed" accept=".csv,text/csv"></label>
+    <button class="btn ghost" data-act="demo">Voltar aos dados de exemplo</button>
+    <button class="btn ghost" data-act="limpar">Limpar validações e pedidos salvos</button>
+  </div>
+  <h3>Formato dos arquivos (CSV com ; ou ,)</h3>
+  ${table([{ h: 'Arquivo', v: (r) => '<code>' + r[0] + '</code>' }, { h: 'Colunas', v: (r) => '<code>' + r[1] + '</code>' }, { h: 'Observação', v: (r) => r[2] }], [
+    ['skus.csv', 'sku;descricao;categoria;fornecedor;custo;preco;vendas_28d;oem;motor', 'oem: códigos separados por | (barra vertical).'],
+    ['contagens.csv', 'data;sku;estoque_sistema;estoque_contado', 'Data AAAA-MM-DD. A contagem mais recente alimenta o plano; todas alimentam a curva de acuracidade.'],
+    ['validacoes.csv', 'sku_a;sku_b;status', 'status = VALIDADO para pares conferidos tecnicamente.'],
+    ['pedidos.csv', 'pedido_id;data_pedido;sku;qtd_planejada;qtd_comprada;qtd_recebida;data_prevista;data_recebimento;ruptura_prevista;ruptura_registrada', 'Deixe qtd_recebida e data_recebimento vazias enquanto o pedido estiver em aberto. ruptura_registrada = S ou N.'],
+  ])}
+  <h3>Regras de cálculo</h3>
+  <div class="panel small">
+    <p><b>Curva ABC:</b> receita = vendas dos últimos 28 dias × preço; A até 80% da receita acumulada, B até 95%, C o restante.</p>
+    <p><b>Plano:</b> meta acumulada na semana k = demanda diária × (7k + prazo + segurança); compra da semana = meta acumulada menos saldo (contado ou sistema), arredondada para cima.</p>
+    <p><b>Similaridade:</b> mesma categoria; score = 0,7 × Jaccard(OEM) + 0,3 × Jaccard(motor). Só pares validados entram na economia confirmável.</p>
+    <p><b>Otimização (um passo):</b> para cada SKU das curvas escolhidas, primeiro usa o excedente de estoque dos similares (acima da própria meta); o restante é comprado no similar de menor custo, se for mais barato que o original.</p>
+    <p><b>Acuracidade:</b> exata quando sistema = contado; tolerância quando a diferença é de até 1 unidade.</p>
+  </div>`;
+}
+
+/* ---------- render e eventos ---------- */
+function render() {
+  $('#nav').innerHTML = TABS.map(([id, nome]) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${nome}</button>`).join('');
+  $('#fonteBadge').textContent = S.fonte;
+  const v = { visao: vVisao, abc: vABC, plano: vPlano, sim: vSim, mon: vMon, dados: vDados }[S.tab];
+  const y = window.scrollY; $('#view').innerHTML = v(); window.scrollTo(0, y);
+}
+function update() { saveStore(); recalc(); render(); }
+function baixar(nome, linhas, cab) {
+  const csv = [cab.join(';'), ...linhas.map((l) => l.map((c) => { const s = String(c ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';'))].join('\r\n');
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { /* download indisponível */ }
+}
+function readFile(input, cb) { const file = input.files[0]; if (!file) return; const r = new FileReader(); r.onload = () => cb(BM.parseCSV(r.result)); r.readAsText(file, 'utf-8'); }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
+  if (t.dataset.bloco) { S.fplano.bloco = t.dataset.bloco; render(); return; }
+  if (t.dataset.pair) { S.ov.valid[t.dataset.pair] = t.dataset.val; update(); return; }
+  if (t.dataset.rec) { const id = t.dataset.rec; const q = $('#rq-' + CSS.escape(id)), d = $('#rd-' + CSS.escape(id)); if (q && d && d.value) { S.ov.receb[id] = { qtd_recebida: q.value, data_recebimento: d.value }; update(); } return; }
+  const act = t.dataset.act; if (!act) return;
+  const D = S.D;
+  if (act === 'resetcortes') { S.p.cutA = 0.8; S.p.cutB = 0.95; update(); }
+  if (act === 'exppedido') baixar('pedido_otimizado.csv', D.otim.map((l) => [l.fornecedor, l.sku, l.descricao, l.curva, l.qtd, l.custo, l.valor.toFixed(2)]), ['fornecedor', 'sku', 'descricao', 'curva', 'qtd', 'custo_unitario', 'valor']);
+  if (act === 'registrar') {
+    const prev = new Date(S.ref + 'T00:00:00'); prev.setDate(prev.getDate() + S.p.prazo); const prevista = prev.toISOString().slice(0, 10);
+    let n = S.D.pedidos.length; const hoje = S.ref;
+    D.otim.forEach((l) => { n++; const r = D.rowMap.get(l.sku); const rup = new Date(S.ref + 'T00:00:00'); rup.setDate(rup.getDate() + Math.max(1, Math.floor(Math.min(r.cobertura, 60))));
+      S.ov.pedidos.push({ pedido_id: 'P' + String(n).padStart(3, '0'), data_pedido: hoje, sku: l.sku, qtd_planejada: String(l.qtd), qtd_comprada: String(l.qtd), qtd_recebida: '', data_prevista: prevista, data_recebimento: '', ruptura_prevista: rup.toISOString().slice(0, 10), ruptura_registrada: 'N' }); });
+    S.tab = 'mon'; update();
+  }
+  if (act === 'novopedido') {
+    const sku = $('#nSku').value, plan = $('#nPlan').value, comp = $('#nComp').value, dt = $('#nData').value; if (!sku || !dt) return;
+    const prev = new Date(dt + 'T00:00:00'); prev.setDate(prev.getDate() + S.p.prazo); const r = S.D.rowMap.get(sku);
+    const rup = new Date(dt + 'T00:00:00'); rup.setDate(rup.getDate() + Math.max(1, Math.floor(Math.min(r.cobertura, 60))));
+    S.ov.pedidos.push({ pedido_id: 'P' + String(S.D.pedidos.length + 1).padStart(3, '0'), data_pedido: dt, sku, qtd_planejada: plan, qtd_comprada: comp, qtd_recebida: '', data_prevista: prev.toISOString().slice(0, 10), data_recebimento: '', ruptura_prevista: rup.toISOString().slice(0, 10), ruptura_registrada: 'N' });
+    update();
+  }
+  if (act === 'demo') { S.data = JSON.parse(JSON.stringify(DEMO)); S.fonte = 'Dados fictícios de exemplo'; S.ref = DEMO.referencia; update(); }
+  if (act === 'limpar') { S.ov = { valid: {}, pedidos: [], receb: {} }; update(); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target, id = t.id;
+  const num = (v, a, b, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
+  if (id === 'cutA') { S.p.cutA = num(t.value, 50, 95, 80) / 100; if (S.p.cutB <= S.p.cutA) S.p.cutB = Math.min(0.99, S.p.cutA + 0.05); update(); }
+  else if (id === 'cutB') { S.p.cutB = Math.max(S.p.cutA + 0.01, num(t.value, 80, 99, 95) / 100); update(); }
+  else if (id === 'ref') { S.ref = t.value || S.ref; update(); }
+  else if (id === 'prazo') { S.p.prazo = num(t.value, 0, 60, 7); update(); }
+  else if (id === 'seguranca') { S.p.seguranca = num(t.value, 0, 60, 7); update(); }
+  else if (id === 'base') { S.p.base = t.value; update(); }
+  else if (id === 'minScore') { S.p.minScore = num(t.value, 0, 1, 0.45); update(); }
+  else if (id === 'incluirPend') { S.p.incluirPend = t.checked; update(); }
+  else if (t.dataset && t.dataset.curva) { S.p.curvas[t.dataset.curva] = t.checked; update(); }
+  else if (id === 'pcurva') { S.fplano.curva = t.value; render(); }
+  else if (id === 'pforn') { S.fplano.forn = t.value; render(); }
+  else if (id === 'pq') { S.fplano.q = t.value; render(); const el = $('#pq'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  else if (id === 'fcat') { S.fsim.cat = t.value; render(); }
+  else if (id === 'fmin') { S.fsim.min = num(t.value, 0, 1, 0.45); render(); }
+  else if (id === 'fstatus') { S.fsim.status = t.value; render(); }
+  else if (id === 'fq') { S.fsim.q = t.value; render(); const el = $('#fq'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  else if (id === 'fSkus') readFile(t, (rows) => { const sk = BM.normSkus(rows); if (!sk.length) return; S.data = { referencia: S.ref, skus: sk, contagens: [], validacoes: [], pedidos: [] }; S.fonte = 'Dados importados (' + (t.files[0].name) + ')'; update(); });
+  else if (id === 'fCont') readFile(t, (rows) => { S.data.contagens = rows.filter((r) => r.sku && r.data); const ds = S.data.contagens.map((r) => r.data).sort(); if (ds.length) S.ref = ds[ds.length - 1]; S.fonte = 'Dados importados'; update(); });
+  else if (id === 'fVal') readFile(t, (rows) => { S.data.validacoes = rows.filter((r) => r.sku_a && r.sku_b).map((r) => ({ sku_a: r.sku_a, sku_b: r.sku_b, status: (r.status || 'VALIDADO').toUpperCase() })); S.fonte = 'Dados importados'; update(); });
+  else if (id === 'fPed') readFile(t, (rows) => { S.data.pedidos = rows.filter((r) => r.pedido_id && r.sku); S.fonte = 'Dados importados'; update(); });
+});
+
+loadStore(); recalc(); render();
+</script>
+</body>
+</html>
